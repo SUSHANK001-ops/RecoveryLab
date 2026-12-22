@@ -85,12 +85,15 @@ jobs:
           node_image: kindest/node:v1.33.1
           kubectl_version: v1.33.1
       - run: docker compose up -d --wait
-      - name: Build and preload the worker and lab images
+      - name: Build and preload the recovery worker
         run: |
-          docker build -f Dockerfile.k8s -t recoverylab:0.4.0 .
-          docker pull rustfs/rustfs:1.0.7
-          docker pull postgres:17-bookworm
-          kind load docker-image recoverylab:0.4.0 rustfs/rustfs:1.0.7 postgres:17-bookworm --name recoverylab
+          # Keep the disposable CI image single-platform without an attestation index.
+          docker build --platform linux/amd64 --provenance=false --sbom=false -f Dockerfile.k8s -t recoverylab:0.4.0 .
+          kind load docker-image recoverylab:0.4.0 --name recoverylab
+          # Pull registry images directly into the node rather than importing
+          # multi-platform image indexes from the host Docker store.
+          docker exec recoverylab-control-plane crictl pull docker.io/rustfs/rustfs:1.0.7
+          docker exec recoverylab-control-plane crictl pull docker.io/library/postgres:17-bookworm
       - name: Deploy in-cluster storage
         run: |
           kubectl --context kind-recoverylab apply -f kubernetes/namespace.yaml
