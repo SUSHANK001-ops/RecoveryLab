@@ -1,0 +1,17 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "recoverylab"
+version = "0.1.0"
+description = "Local PostgreSQL backup verification lab"
+readme = "README.md"
+requires-python = ">=3.11"
+dependencies = []
+
+[project.scripts]
+recoverylab = "recoverylab.__main__:main"
+
+[tool.setuptools.packages.find]
+include = ["recoverylab*"]

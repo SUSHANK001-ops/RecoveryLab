@@ -1,2 +1,102 @@
 # RecoveryLab
-Automated PostgreSQL backup verification and disaster recovery testing, with Kubernetes integration on the roadmap.
+
+**Verify that a PostgreSQL backup can actually be recovered.**
+
+RecoveryLab is an open-source infrastructure automation project, starting with PostgreSQL and a local Docker Compose lab. A successful backup is not proof of a successful recovery.
+
+> v0.1.0 — local demonstration only. Not production-ready; use only disposable lab data and trusted archives.
+
+## What v0.1 does
+
+- Creates a PostgreSQL custom-format backup using `pg_dump`.
+- Records the archive size, SHA-256 and a deterministic fingerprint of the seeded dataset.
+- Restores a verified archive into a new database on a separate container.
+- Checks the restored data and records the measured restore duration.
+- Emits machine-readable JSON reports, fails with a non-zero exit code, and attempts cleanup even when recovery fails.
+
+No cloud account, exposed database ports or Python packages are required.
+
+## Architecture
+
+```mermaid
+flowchart LR
+    A[(Source PostgreSQL)] -->|pg_dump| B[Archive + manifest]
+    B --> C{Checksum matches?}
+    C -->|Yes| D[(Disposable recovery database)]
+    C -->|No| F[Failed report]
+    D --> E{Dataset fingerprint matches?}
+    E --> G[JSON report + cleanup]
+```
+
+The source and recovery services have no network access and no published ports. The CLI reaches PostgreSQL tools through Docker Compose exec, using each container's local Unix socket. The recovery operations accept only generated database names; they never drop the source database.
+
+## Quick start (Windows PowerShell, macOS or Linux)
+
+Prerequisites: Python 3.11+, Docker Engine/Desktop running, Docker Compose v2. Open your terminal in this directory.
+
+```powershell
+docker compose up -d --wait
+python -m recoverylab --help
+python -m recoverylab run
+```
+
+The last command creates a backup in `backups/<id>/` and a report in `reports/<id>.json`. The printed JSON includes those paths. A passing run should report 1,000 verified sample records, successful cleanup and a measured restore duration; the actual duration depends on your machine.
+
+### Verify an existing backup
+
+```powershell
+python -m recoverylab backup
+# Substitute the backup directory printed by the command above:
+python -m recoverylab verify backups/<backup-id>
+```
+
+The `<backup-id>` is a placeholder, not a literal PowerShell argument. Verification does not read the live source database.
+
+### Run tests
+
+```powershell
+python -m unittest discover -s tests -v
+$env:RECOVERYLAB_INTEGRATION = "1"
+python -m unittest discover -s tests -v
+Remove-Item Env:RECOVERYLAB_INTEGRATION
+```
+
+On a bash shell use `RECOVERYLAB_INTEGRATION=1 python -m unittest discover -s tests -v` instead of setting the PowerShell environment variable. The integration test requires both lab services to be running; it checks a successful restore and same-size archive corruption. All other tests use a fake PostgreSQL adapter.
+
+### Stop the lab
+
+```powershell
+docker compose down
+```
+
+This stops the containers; the named source volume is retained. Only when you want to delete all disposable lab volumes and reset the demo dataset, run `docker compose down --volumes`. Local backups and reports are still retained.
+
+## Outputs and terminology
+
+- **Backup manifest:** backup ID, capture timestamps, archive digest, size and expected dataset fingerprint.
+- **Verification report:** run ID, integrity results, failure stage, measured restore time, cleanup status and error detail.
+- **Restore duration:** wall-clock duration of the restore command, including process overhead. It is not a measured production recovery time objective (RTO).
+- **Verification duration:** whole verification workflow including database creation, checks and cleanup.
+
+See [architecture and design limits](docs/design.md) for the format and future Go migration.
+
+## Roadmap
+
+| Version | Scope |
+|---|---|
+| v0.1 | Local backup, restore, data validation and failure reports |
+| v0.2 | Configurable validation policies and additional test scenarios |
+| v0.3 | S3-compatible storage and backup catalog |
+| v0.4 | Isolated Kubernetes recovery Jobs |
+| v0.5 | Prometheus metrics, dashboards and alerts |
+| v0.6 | Reliability benchmarks and fault injection in lab |
+| v1.0 | Helm packaging, release documentation |
+| v2.0 | Go implementation with shared contract and parity tests |
+
+## Limitations
+
+The first version checks only one stable seeded table, not every object or concurrent production workload. Before/after checks do not guarantee that a changing database snapshot matches the fingerprint. The SHA-256 digest detects accidental corruption but does not authenticate an archive; only restore backups you trust. Both servers use the same major PostgreSQL version. There is no production credentials management, retention policy, PITR, RPO assessment, cross-version compatibility or Kubernetes implementation yet. Cleanup is best-effort if Docker itself fails.
+
+## License
+
+MIT.

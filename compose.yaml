@@ -1,0 +1,31 @@
+name: recoverylab
+services:
+  source:
+    image: postgres:17
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: recoverylab-local-demo-only
+      POSTGRES_DB: lab
+    network_mode: none
+    volumes:
+      - source_data:/var/lib/postgresql/data
+      - ./lab/init.sql:/docker-entrypoint-initdb.d/01-init.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U postgres -d lab && psql -U postgres -d lab -Atqc 'SELECT count(*) FROM public.recoverylab_items' >/dev/null"]
+      interval: 3s
+      timeout: 5s
+      retries: 30
+  recovery:
+    image: postgres:17
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: recoverylab-local-demo-only
+      POSTGRES_DB: postgres
+    network_mode: none
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U postgres -d postgres"]
+      interval: 3s
+      timeout: 5s
+      retries: 30
+volumes:
+  source_data:
