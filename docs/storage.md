@@ -25,7 +25,7 @@ python -m recoverylab storage-init
 The credentials above are deliberately public local-demo defaults. Never use them outside the isolated lab, never send real AWS credentials to a third-party endpoint, and never commit secrets. If storage is still starting, wait until the following returns a successful status before initializing the bucket:
 
 ```powershell
-Invoke-WebRequest http://127.0.0.1:9000/health
+(Invoke-WebRequest -Uri "http://127.0.0.1:9000/health" -UseBasicParsing).StatusCode
 ```
 
 To change the host port, set `RECOVERYLAB_STORAGE_PORT` before starting Compose and use the matching endpoint. To override the demo credentials, set `RECOVERYLAB_STORAGE_USER` and `RECOVERYLAB_STORAGE_PASSWORD` before starting it, then update the two corresponding AWS environment variables.
