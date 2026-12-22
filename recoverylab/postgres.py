@@ -9,6 +9,8 @@ import subprocess
 from dataclasses import dataclass
 from pathlib import Path
 
+from .policy import Check
+
 
 class LabError(Exception):
     """An operational error with a user-readable message."""
@@ -90,6 +92,12 @@ class ComposePostgres:
         self._run(RECOVERY, ["dropdb", "-U", "postgres", "--if-exists", database])
 
     def fingerprint(self, service: str, database: str) -> Fingerprint:
+        return self._fingerprint_query(service, database, QUERY)
+
+    def fingerprint_check(self, service: str, database: str, check: Check) -> Fingerprint:
+        return self._fingerprint_query(service, database, check.copy_query())
+
+    def _fingerprint_query(self, service: str, database: str, query: str) -> Fingerprint:
         if service == RECOVERY:
             self._guard_recovery_db(database)
         elif (service, database) != (SOURCE, SOURCE_DB):
@@ -97,10 +105,10 @@ class ComposePostgres:
         raw = self._run(
             service,
             ["psql", "-X", "-q", "-U", "postgres", "-d", database,
-             "-v", "ON_ERROR_STOP=1", "-c", QUERY],
+             "-v", "ON_ERROR_STOP=1", "-c", query],
         )
         try:
-            rows = sum(1 for _ in csv.reader(io.StringIO(raw.decode("utf-8"))))
+            rows = sum(1 for _ in csv.reader(io.StringIO(raw.decode("utf-8"), newline=""), strict=True))
         except (UnicodeError, csv.Error) as exc:
             raise LabError("Invalid fingerprint output.") from exc
         return Fingerprint(rows, hashlib.sha256(raw).hexdigest())

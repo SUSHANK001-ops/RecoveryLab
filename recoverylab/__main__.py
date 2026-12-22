@@ -8,6 +8,7 @@ from pathlib import Path
 
 from . import __version__
 from .engine import backup, verify
+from .policy import load_policy
 from .postgres import ComposePostgres, LabError
 
 
@@ -20,6 +21,7 @@ def main() -> int:
     for name in ("backup", "run"):
         command = commands.add_parser(name)
         command.add_argument("--backups-dir", type=Path, default=Path("backups"))
+        command.add_argument("--policy", type=Path, help="JSON validation policy (optional)")
         if name == "run":
             command.add_argument("--reports-dir", type=Path, default=Path("reports"))
     command = commands.add_parser("verify")
@@ -30,7 +32,16 @@ def main() -> int:
         parser.error("--timeout must be positive")
     adapter = ComposePostgres(args.compose_file, args.timeout)
     try:
-        location = args.backup_dir if args.command == "verify" else backup(adapter, args.backups_dir)
+        if args.command == "verify":
+            location = args.backup_dir
+        else:
+            policy = None
+            if args.policy is not None:
+                try:
+                    policy = load_policy(args.policy)
+                except (ValueError, OSError) as exc:
+                    raise LabError(f"Invalid validation policy: {exc}") from exc
+            location = backup(adapter, args.backups_dir, policy)
         if args.command == "backup":
             print(json.dumps({"backup_dir": str(location)}, indent=2))
             return 0

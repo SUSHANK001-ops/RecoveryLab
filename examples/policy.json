@@ -1,0 +1,21 @@
+{
+  "schema_version": 1,
+  "checks": [
+    {
+      "name": "item-content",
+      "schema": "public",
+      "table": "recoverylab_items",
+      "columns": ["id", "payload"],
+      "order_by": ["id"],
+      "min_rows": 1000
+    },
+    {
+      "name": "item-ids",
+      "schema": "public",
+      "table": "recoverylab_items",
+      "columns": ["id"],
+      "order_by": ["id"],
+      "min_rows": 1000
+    }
+  ]
+}

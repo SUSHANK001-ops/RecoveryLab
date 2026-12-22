@@ -13,6 +13,7 @@ from pathlib import Path
 from time import perf_counter
 from typing import Protocol
 
+from .policy import Check, Policy, parse_policy
 from .postgres import Fingerprint, LabError, RECOVERY, SOURCE, SOURCE_DB
 
 
@@ -22,6 +23,7 @@ class PostgresAdapter(Protocol):
     def restore(self, database: str, archive: Path) -> None: ...
     def drop(self, database: str) -> None: ...
     def fingerprint(self, service: str, database: str) -> Fingerprint: ...
+    def fingerprint_check(self, service: str, database: str, check: Check) -> Fingerprint: ...
 
 
 def utc_now() -> str:
@@ -56,7 +58,19 @@ def write_json(path: Path, data: dict) -> None:
         temp.unlink(missing_ok=True)
 
 
-def backup(adapter: PostgresAdapter, root: Path) -> Path:
+def _capture_policy(
+    adapter: PostgresAdapter, service: str, database: str, policy: Policy
+) -> dict[str, Fingerprint]:
+    fingerprints = {}
+    for check in policy.checks:
+        result = adapter.fingerprint_check(service, database, check)
+        if result.rows < check.min_rows:
+            raise LabError(f"Check '{check.name}' has {result.rows} rows; minimum is {check.min_rows}.")
+        fingerprints[check.name] = result
+    return fingerprints
+
+
+def backup(adapter: PostgresAdapter, root: Path, policy: Policy | None = None) -> Path:
     root.mkdir(parents=True, exist_ok=True)
     backup_id = uuid.uuid4().hex
     stage = Path(tempfile.mkdtemp(prefix=".partial-", dir=root))
@@ -64,26 +78,39 @@ def backup(adapter: PostgresAdapter, root: Path) -> Path:
     start = perf_counter()
     started_at = utc_now()
     try:
-        before = adapter.fingerprint(SOURCE, SOURCE_DB)
+        before = (
+            _capture_policy(adapter, SOURCE, SOURCE_DB, policy)
+            if policy is not None else adapter.fingerprint(SOURCE, SOURCE_DB)
+        )
         archive = stage / "database.dump"
         adapter.dump(archive)
-        after = adapter.fingerprint(SOURCE, SOURCE_DB)
+        after = (
+            _capture_policy(adapter, SOURCE, SOURCE_DB, policy)
+            if policy is not None else adapter.fingerprint(SOURCE, SOURCE_DB)
+        )
         if before != after:
             raise LabError("Lab dataset changed during backup; retry with a stable source.")
         size = archive.stat().st_size
         if size == 0:
             raise LabError("Backup archive is empty.")
-        write_json(stage / "manifest.json", {
-            "schema_version": 1,
+        manifest = {
+            "schema_version": 2 if policy is not None else 1,
             "backup_id": backup_id,
             "started_at": started_at,
             "completed_at": utc_now(),
             "archive_name": "database.dump",
             "archive_bytes": size,
             "archive_sha256": sha256_file(archive),
-            "expected_fingerprint": asdict(before),
             "backup_seconds": round(perf_counter() - start, 4),
-        })
+        }
+        if policy is None:
+            manifest["expected_fingerprint"] = asdict(before)
+        else:
+            manifest["validation_policy"] = policy.to_dict()
+            manifest["expected_checks"] = {
+                name: asdict(fingerprint) for name, fingerprint in before.items()
+            }
+        write_json(stage / "manifest.json", manifest)
         stage.rename(target)
         return target
     finally:
@@ -91,10 +118,21 @@ def backup(adapter: PostgresAdapter, root: Path) -> Path:
             shutil.rmtree(stage)
 
 
-def _read_manifest(backup_dir: Path) -> tuple[dict, Fingerprint]:
+def _parse_fingerprint(data: object) -> Fingerprint:
+    if not isinstance(data, dict) or set(data) != {"rows", "sha256"}:
+        raise ValueError("invalid fingerprint fields")
+    fingerprint = Fingerprint(**data)
+    if type(fingerprint.rows) is not int or fingerprint.rows < 0:
+        raise ValueError("invalid row count")
+    if not isinstance(fingerprint.sha256, str) or not re.fullmatch(r"[0-9a-f]{64}", fingerprint.sha256):
+        raise ValueError("invalid fingerprint")
+    return fingerprint
+
+
+def _read_manifest(backup_dir: Path) -> tuple[dict, Fingerprint | dict[str, Fingerprint], Policy | None]:
     try:
         data = json.loads((backup_dir / "manifest.json").read_text(encoding="utf-8"))
-        if data["schema_version"] != 1 or data["archive_name"] != "database.dump":
+        if type(data["schema_version"]) is not int or data["schema_version"] not in (1, 2) or data["archive_name"] != "database.dump":
             raise ValueError("unsupported format")
         if not isinstance(data["backup_id"], str) or not re.fullmatch(
             r"[0-9a-f]{32}", data["backup_id"]
@@ -104,14 +142,22 @@ def _read_manifest(backup_dir: Path) -> tuple[dict, Fingerprint]:
             raise ValueError("invalid archive size")
         if not re.fullmatch(r"[0-9a-f]{64}", data["archive_sha256"]):
             raise ValueError("invalid archive digest")
-        fingerprint = Fingerprint(**data["expected_fingerprint"])
-        if type(fingerprint.rows) is not int or fingerprint.rows < 0:
-            raise ValueError("invalid row count")
-        if not re.fullmatch(r"[0-9a-f]{64}", fingerprint.sha256):
-            raise ValueError("invalid fingerprint")
+        if data["schema_version"] == 1:
+            if "validation_policy" in data or "expected_checks" in data:
+                raise ValueError("policy fields require manifest schema version 2")
+            return data, _parse_fingerprint(data["expected_fingerprint"]), None
+
+        policy = parse_policy(data["validation_policy"])
+        raw = data["expected_checks"]
+        if not isinstance(raw, dict) or set(raw) != {c.name for c in policy.checks}:
+            raise ValueError("expected checks must match the policy exactly")
+        fingerprints = {name: _parse_fingerprint(fp) for name, fp in raw.items()}
+        for check in policy.checks:
+            if fingerprints[check.name].rows < check.min_rows:
+                raise ValueError(f"expected row count is below minimum for '{check.name}'")
+        return data, fingerprints, policy
     except (KeyError, TypeError, ValueError, OSError) as exc:
         raise LabError(f"Invalid backup manifest: {exc}") from exc
-    return data, fingerprint
 
 
 def verify(adapter: PostgresAdapter, backup_dir: Path, reports_dir: Path) -> tuple[dict, Path]:
@@ -139,9 +185,18 @@ def verify(adapter: PostgresAdapter, backup_dir: Path, reports_dir: Path) -> tup
     attempted_create = False
     start = perf_counter()
     try:
-        manifest, expected = _read_manifest(backup_dir)
+        manifest, expected, policy = _read_manifest(backup_dir)
         report["backup_id"] = manifest["backup_id"]
-        report["expected_fingerprint"] = asdict(expected)
+        if policy is None:
+            report["expected_fingerprint"] = asdict(expected)
+        else:
+            report["schema_version"] = 2
+            report["validation_results"] = [
+                {"name": check.name, "min_rows": check.min_rows,
+                 "expected": asdict(expected[check.name]), "actual": None,
+                 "status": "not_checked", "error": None}
+                for check in policy.checks
+            ]
         stage = "archive_integrity"
         archive = backup_dir / "database.dump"
         if archive.stat().st_size != manifest["archive_bytes"] or (
@@ -160,16 +215,34 @@ def verify(adapter: PostgresAdapter, backup_dir: Path, reports_dir: Path) -> tup
         finally:
             report["restore_seconds"] = round(perf_counter() - restore_start, 4)
         stage = "data_integrity"
-        actual = adapter.fingerprint(RECOVERY, database)
-        report["actual_fingerprint"] = asdict(actual)
-        if actual != expected:
-            report["data_integrity"] = "failed"
-            raise LabError("Restored dataset does not match the backup fingerprint.")
+        if policy is None:
+            actual = adapter.fingerprint(RECOVERY, database)
+            report["actual_fingerprint"] = asdict(actual)
+            if actual != expected:
+                report["data_integrity"] = "failed"
+                raise LabError("Restored dataset does not match the backup fingerprint.")
+        else:
+            failed = []
+            for check, result in zip(policy.checks, report["validation_results"], strict=True):
+                try:
+                    actual = adapter.fingerprint_check(RECOVERY, database, check)
+                    result["actual"] = asdict(actual)
+                    if actual.rows < check.min_rows or actual != expected[check.name]:
+                        raise LabError("Restored row count or fingerprint differs from policy expectations.")
+                    result["status"] = "passed"
+                except (LabError, OSError) as exc:
+                    result["status"] = "failed"
+                    result["error"] = str(exc)
+                    failed.append(check.name)
+            if failed:
+                raise LabError("Validation checks failed: " + ", ".join(failed))
         report["data_integrity"] = "passed"
         report["status"] = "passed"
     except (LabError, OSError) as exc:
         if stage == "archive_integrity":
             report["archive_integrity"] = "failed"
+        if stage == "data_integrity":
+            report["data_integrity"] = "failed"
         report["failure_stage"] = stage
         report["error"] = str(exc)
     finally:

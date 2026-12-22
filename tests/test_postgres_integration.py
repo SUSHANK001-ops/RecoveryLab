@@ -35,3 +35,24 @@ class RealPostgresTests(unittest.TestCase):
             self.assertEqual(report["failure_stage"], "archive_integrity")
             self.assertEqual(report["cleanup"], "not_needed")
         self.assertEqual(before, adapter.fingerprint(SOURCE, SOURCE_DB))
+
+    def test_configurable_policy_restore_and_minimum(self):
+        from recoverylab.policy import load_policy, parse_policy
+        from recoverylab.postgres import LabError
+
+        adapter = ComposePostgres(Path("compose.yaml"))
+        policy = load_policy(Path("examples/policy.json"))
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            path = backup(adapter, root / "backups", policy)
+            report, _ = verify(adapter, path, root / "reports")
+            self.assertEqual(report["status"], "passed", report)
+            self.assertEqual(report["schema_version"], 2)
+            self.assertEqual([r["status"] for r in report["validation_results"]], ["passed", "passed"])
+            self.assertEqual([r["actual"]["rows"] for r in report["validation_results"]], [1000, 1000])
+            self.assertEqual(report["cleanup"], "passed")
+            data = policy.to_dict()
+            data["checks"][0]["min_rows"] = 1001
+            with self.assertRaisesRegex(LabError, "minimum"):
+                backup(adapter, root / "rejected", parse_policy(data))
+            self.assertEqual(list((root / "rejected").iterdir()), [])
