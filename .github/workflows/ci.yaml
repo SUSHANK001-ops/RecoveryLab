@@ -63,3 +63,73 @@ jobs:
         if: always()
       - run: docker compose down --volumes
         if: always()
+  kubernetes-integration:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    env:
+      AWS_ACCESS_KEY_ID: recoverylab
+      AWS_SECRET_ACCESS_KEY: recoverylab-local-demo-only
+      AWS_DEFAULT_REGION: us-east-1
+      RECOVERYLAB_S3_ENDPOINT: http://127.0.0.1:19000
+      RECOVERYLAB_S3_BUCKET: recoverylab
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: python -m pip install ".[s3]"
+      - uses: helm/kind-action@a1b0e391336a6ee6713a0583f8c6240d70863de3 # v1.12.0
+        with:
+          cluster_name: recoverylab
+          version: v0.29.0
+          node_image: kindest/node:v1.33.1
+          kubectl_version: v1.33.1
+      - run: docker compose up -d --wait
+      - name: Build and preload the worker and lab images
+        run: |
+          docker build -f Dockerfile.k8s -t recoverylab:0.4.0 .
+          docker pull rustfs/rustfs:1.0.7
+          docker pull postgres:17-bookworm
+          kind load docker-image recoverylab:0.4.0 rustfs/rustfs:1.0.7 postgres:17-bookworm --name recoverylab
+      - name: Deploy in-cluster storage
+        run: |
+          kubectl --context kind-recoverylab apply -f kubernetes/namespace.yaml
+          kubectl --context kind-recoverylab -n recoverylab create secret generic recoverylab-lab --from-literal=storage-access=recoverylab --from-literal=storage-secret=recoverylab-local-demo-only --from-literal=postgres-password=recoverylab-pg-local-demo-only
+          kubectl --context kind-recoverylab apply -f kubernetes/storage.yaml -f kubernetes/recovery-networkpolicy.yaml
+          kubectl --context kind-recoverylab -n recoverylab rollout status deployment/rustfs --timeout=240s
+      - name: Publish backup and execute recovery Job
+        run: |
+          kubectl --context kind-recoverylab -n recoverylab port-forward svc/rustfs 19000:9000 >/tmp/recoverylab-portforward.log 2>&1 &
+          pf=$!
+          trap 'kill "$pf" 2>/dev/null || true' EXIT
+          for attempt in $(seq 1 30); do
+            if curl -fsS http://127.0.0.1:19000/health; then break; fi
+            sleep 2
+          done
+          curl -fsS http://127.0.0.1:19000/health
+          python -m recoverylab storage-init
+          backup_dir=$(python -m recoverylab backup --policy examples/policy.json | python -c 'import sys,json;print(json.load(sys.stdin)["backup_dir"])')
+          id=$(basename "$backup_dir")
+          python -m recoverylab upload "$backup_dir"
+          python -m recoverylab kubernetes-job "$id" --name recoverylab-ci | kubectl --context kind-recoverylab create -f -
+          kubectl --context kind-recoverylab -n recoverylab wait --for=condition=complete job/recoverylab-ci --timeout=660s
+          kubectl --context kind-recoverylab -n recoverylab logs job/recoverylab-ci -c verifier > /tmp/recoverylab-job-report.json
+          python - <<'PY'
+          import json
+          with open("/tmp/recoverylab-job-report.json") as f:
+              r = json.load(f)
+          assert r["status"] == r["archive_integrity"] == r["data_integrity"] == r["cleanup"] == "passed"
+          assert len(r["validation_results"]) == 2
+          assert all(c["status"] == "passed" and c["actual"]["rows"] == 1000 for c in r["validation_results"])
+          print(json.dumps(r, indent=2))
+          PY
+      - name: Diagnose failed lab
+        if: failure()
+        run: |
+          kubectl --context kind-recoverylab -n recoverylab get pods,jobs,pvc -o wide || true
+          kubectl --context kind-recoverylab -n recoverylab describe pods || true
+          kubectl --context kind-recoverylab -n recoverylab logs deployment/rustfs --tail=100 || true
+          kubectl --context kind-recoverylab -n recoverylab logs job/recoverylab-ci -c postgres --tail=100 || true
+          kubectl --context kind-recoverylab -n recoverylab logs job/recoverylab-ci -c verifier --tail=100 || true
+      - run: docker compose down --volumes
+        if: always()

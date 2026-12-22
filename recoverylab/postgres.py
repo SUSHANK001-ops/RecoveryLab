@@ -112,3 +112,48 @@ class ComposePostgres:
         except (UnicodeError, csv.Error) as exc:
             raise LabError("Invalid fingerprint output.") from exc
         return Fingerprint(rows, hashlib.sha256(raw).hexdigest())
+
+
+class LocalRecoveryPostgres(ComposePostgres):
+    """Recovery-only PostgreSQL tools, fixed to the pod-local sidecar."""
+
+    def __init__(self, timeout: int = 120) -> None:
+        self.timeout = timeout
+
+    def dump(self, archive: Path) -> None:
+        raise LabError("The local recovery adapter cannot access or back up a source database.")
+
+    def _run(self, service: str, args: list[str], *, stdin=None, stdout=None) -> bytes:
+        import os
+
+        if service != RECOVERY or args[0] not in {"createdb", "pg_restore", "psql", "dropdb"}:
+            raise LabError("The local adapter only permits recovery operations.")
+        password = os.environ.get("PGPASSWORD")
+        if not password:
+            raise LabError("The local recovery PostgreSQL password is not configured.")
+        # Ignore ambient libpq routing settings: only the dedicated loopback
+        # instance is an allowed target. No shell or Docker socket is used.
+        env = {key: value for key, value in os.environ.items() if not key.startswith("PG")}
+        env.update({
+            "PGHOST": "127.0.0.1",
+            "PGPORT": "5432",
+            "PGPASSWORD": password,
+            "PGCONNECT_TIMEOUT": "5",
+            "PGCLIENTENCODING": "UTF8",
+            "PGSSLMODE": "disable",
+        })
+        try:
+            result = subprocess.run(
+                args, stdin=stdin, stdout=stdout if stdout is not None else subprocess.PIPE,
+                stderr=subprocess.PIPE, timeout=self.timeout, check=False, env=env,
+            )
+        except FileNotFoundError as exc:
+            raise LabError("PostgreSQL client tools are not installed in the recovery worker.") from exc
+        except subprocess.TimeoutExpired as exc:
+            raise LabError(f"recovery: {args[0]} exceeded {self.timeout}s") from exc
+        except OSError as exc:
+            raise LabError(f"Unable to execute {args[0]}: {exc}") from exc
+        if result.returncode:
+            detail = result.stderr.decode("utf-8", errors="replace").strip()
+            raise LabError(f"recovery: {args[0]} failed: {detail[:1500]}")
+        return result.stdout or b""

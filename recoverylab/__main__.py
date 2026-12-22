@@ -10,7 +10,8 @@ from pathlib import Path
 from . import __version__
 from .engine import backup, verify
 from .policy import load_policy
-from .postgres import ComposePostgres, LabError
+from .postgres import ComposePostgres, LocalRecoveryPostgres, LabError
+from .kubernetes import IMAGE, make_job
 from .storage import S3Store
 
 
@@ -19,6 +20,7 @@ def main() -> int:
     parser.add_argument("--version", action="version", version=__version__)
     parser.add_argument("--compose-file", type=Path, default=Path("compose.yaml"))
     parser.add_argument("--timeout", type=int, default=120, help="Per-command timeout in seconds")
+    parser.add_argument("--postgres-adapter", choices=["compose", "local-recovery"], default="compose")
     commands = parser.add_subparsers(dest="command", required=True)
     for name in ("backup", "run"):
         command = commands.add_parser(name)
@@ -39,11 +41,21 @@ def main() -> int:
     command = commands.add_parser("verify-s3", help="Download and verify an object-storage backup")
     command.add_argument("backup_id")
     command.add_argument("--reports-dir", type=Path, default=Path("reports"))
+    command = commands.add_parser("kubernetes-job", help="Generate a disposable recovery Job manifest")
+    command.add_argument("backup_id")
+    command.add_argument("--name")
+    command.add_argument("--image", default=IMAGE)
     args = parser.parse_args()
     if args.timeout <= 0:
         parser.error("--timeout must be positive")
-    adapter = ComposePostgres(args.compose_file, args.timeout)
+    if args.postgres_adapter == "local-recovery" and args.command not in {"verify", "verify-s3"}:
+        parser.error("local-recovery adapter only supports verify and verify-s3")
+    adapter = (LocalRecoveryPostgres(args.timeout) if args.postgres_adapter == "local-recovery"
+               else ComposePostgres(args.compose_file, args.timeout))
     try:
+        if args.command == "kubernetes-job":
+            print(json.dumps(make_job(args.backup_id, args.name, args.image), indent=2))
+            return 0
         if args.command in {"storage-init", "upload", "catalog", "download", "verify-s3"}:
             store = S3Store.from_env()
             if args.command == "storage-init":

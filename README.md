@@ -4,7 +4,7 @@
 
 RecoveryLab is an open-source infrastructure automation project, starting with PostgreSQL and a local Docker Compose lab. A successful backup is not proof of a successful recovery.
 
-> v0.3.1 — local demonstration only. Not production-ready; use only disposable lab data and trusted archives.
+> v0.4.0 — local demonstration only. Not production-ready; use only disposable lab data and trusted archives.
 
 ## What RecoveryLab does
 
@@ -14,6 +14,7 @@ RecoveryLab is an open-source infrastructure automation project, starting with P
 - Checks the restored data and records the measured restore duration.
 - Supports optional JSON policies with named table/column checks, minimum row counts and individual validation outcomes.
 - Publishes, lists and retrieves backups in S3-compatible object storage, with archive integrity validation before recovery.
+- Generates disposable Kubernetes recovery Jobs with a pod-local PostgreSQL sidecar and in-cluster S3 storage.
 - Emits machine-readable JSON reports, fails with a non-zero exit code, and attempts cleanup even when recovery fails.
 
 The default local workflow needs no cloud account, exposed database ports or extra Python packages. S3-compatible storage is optional.
@@ -30,7 +31,7 @@ flowchart LR
     E --> G[JSON report + cleanup]
 ```
 
-The source and recovery services have no network access and no published ports. The CLI reaches PostgreSQL tools through Docker Compose exec, using each container's local Unix socket. The recovery operations accept only generated database names; they never drop the source database.
+In the Docker Compose lab, the source and recovery services have no network access and no published ports. The CLI reaches PostgreSQL tools through Docker Compose exec, using each container's local Unix socket. The recovery operations accept only generated database names; they never drop the source database.
 
 ## Quick start (Windows PowerShell, macOS or Linux)
 
@@ -70,6 +71,10 @@ The `<backup-id>` is a placeholder, not a literal PowerShell argument. Verificat
 
 Follow the [S3 storage and local RustFS lab guide](docs/storage.md) to configure the optional storage backend. The CLI supports `storage-init` (local bucket only), `upload`, `catalog`, `download`, and `verify-s3`. Both the archive and manifest are created conditionally; a published manifest indicates a catalog entry, while successful recovery is confirmed independently.
 
+### Optional Kubernetes recovery Jobs (v0.4)
+
+Follow the [kind deployment and recovery guide](docs/kubernetes.md) to run the verifier as a Kubernetes Job. The in-cluster RustFS service holds the archive, while a native PostgreSQL 17 sidecar provides a fresh recovery database for every Job. The worker requires neither Docker access nor a connection to the source database. Use Kubernetes 1.33+ and disposable trusted lab archives only.
+
 ### Run tests
 
 ```powershell
@@ -79,7 +84,7 @@ python -m unittest discover -s tests -v
 Remove-Item Env:RECOVERYLAB_INTEGRATION
 ```
 
-On a bash shell use `RECOVERYLAB_INTEGRATION=1 python -m unittest discover -s tests -v` instead of setting the PowerShell environment variable. The two integration tests require both lab services to be running; they cover a successful restore, same-size archive corruption, configurable policy checks and minimum-row rejection. An additional optional storage integration test exercises the full S3-compatible upload, catalog, download and actual PostgreSQL restore; see the [storage guide](docs/storage.md) for its environment. The remaining tests exercise the engine, policy parser and object-store adapter with fakes.
+On a bash shell use `RECOVERYLAB_INTEGRATION=1 python -m unittest discover -s tests -v` instead of setting the PowerShell environment variable. The two integration tests require both lab services to be running; they cover a successful restore, same-size archive corruption, configurable policy checks and minimum-row rejection. An additional optional storage integration test exercises the full S3-compatible upload, catalog, download and actual PostgreSQL restore; see the [storage guide](docs/storage.md) for its environment. The remaining tests exercise the engine, policy parser, object-store adapter and Kubernetes Job generator. CI also includes a kind job for live cluster verification.
 
 ### Stop the lab
 
@@ -117,7 +122,7 @@ See [architecture and design limits](docs/design.md) for the format and future G
 
 ## Limitations
 
-Validation checks only explicitly selected columns and tables; it does not verify every database object or concurrent production workload. Fingerprints currently buffer the selected CSV in memory, so this is intended for small lab datasets. Before/after checks do not guarantee that a changing database snapshot matches the fingerprint. The SHA-256 digest detects accidental corruption but does not authenticate an archive; only restore backups you trust. Both servers use the same major PostgreSQL version. There is no production credentials management, retention policy, PITR, RPO assessment, cross-version compatibility or Kubernetes implementation yet. Cleanup is best-effort if Docker itself fails.
+Validation checks only explicitly selected columns and tables; it does not verify every database object or concurrent production workload. Fingerprints currently buffer the selected CSV in memory, so this is intended for small lab datasets. Before/after checks do not guarantee that a changing database snapshot matches the fingerprint. The SHA-256 digest detects accidental corruption but does not authenticate an archive; only restore backups you trust. Both servers use the same major PostgreSQL version. There is no production credentials management, retention policy, PITR, RPO assessment, cross-version compatibility, production Kubernetes hardening or persistent cluster report storage yet. Cleanup is best-effort if Docker itself fails.
 
 ## License
 

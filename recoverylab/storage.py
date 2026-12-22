@@ -35,7 +35,7 @@ def _error_code(exc: Exception) -> str:
     return type(exc).__name__
 
 
-def _is_loopback_endpoint(endpoint: str) -> bool:
+def _is_loopback_endpoint(endpoint: str, *, allow_lab_http: bool = False) -> bool:
     try:
         url = urlsplit(endpoint)
         if (url.scheme not in ("http", "https") or not url.hostname or
@@ -48,7 +48,10 @@ def _is_loopback_endpoint(endpoint: str) -> bool:
         raise LabError("S3 endpoint must be an HTTP(S) origin without credentials or a path.") from exc
     local = url.hostname in ("localhost", "127.0.0.1", "::1")
     if not local and url.scheme != "https":
-        raise LabError("Non-loopback S3 endpoints require HTTPS.")
+        # Only the explicitly enabled, disposable in-cluster S3 lab may use
+        # plaintext networking. Remote endpoints otherwise require HTTPS.
+        if not (allow_lab_http and endpoint == "http://rustfs.recoverylab.svc.cluster.local:9000"):
+            raise LabError("Non-loopback S3 endpoints require HTTPS.")
     return local
 
 
@@ -81,7 +84,7 @@ class S3Store:
     @classmethod
     def from_env(cls) -> "S3Store":
         endpoint = os.getenv("RECOVERYLAB_S3_ENDPOINT", "http://127.0.0.1:9000")
-        local = _is_loopback_endpoint(endpoint)
+        local = _is_loopback_endpoint(endpoint, allow_lab_http=os.getenv("RECOVERYLAB_K8S_LAB_HTTP") == "1")
         try:
             import boto3
             from botocore.config import Config
