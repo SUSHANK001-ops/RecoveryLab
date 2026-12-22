@@ -1,0 +1,15 @@
+# Optional, disposable S3-compatible lab. Do not expose to the internet.
+name: recoverylab-storage
+services:
+  minio:
+    image: quay.io/minio/minio:RELEASE.2025-09-07T16-13-09Z
+    command: ["server", "/data", "--console-address", ":9001"]
+    environment:
+      MINIO_ROOT_USER: ${RECOVERYLAB_MINIO_USER:-recoverylab}
+      MINIO_ROOT_PASSWORD: ${RECOVERYLAB_MINIO_PASSWORD:-recoverylab-local-demo-only}
+    ports:
+      - "127.0.0.1:${RECOVERYLAB_MINIO_PORT:-9000}:9000"
+    volumes:
+      - minio_data:/data
+volumes:
+  minio_data:

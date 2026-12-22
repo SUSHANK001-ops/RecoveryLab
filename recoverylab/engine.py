@@ -129,9 +129,9 @@ def _parse_fingerprint(data: object) -> Fingerprint:
     return fingerprint
 
 
-def _read_manifest(backup_dir: Path) -> tuple[dict, Fingerprint | dict[str, Fingerprint], Policy | None]:
+def parse_manifest(data: object) -> tuple[dict, Fingerprint | dict[str, Fingerprint], Policy | None]:
+    """Validate a parsed manifest, for both local and object storage callers."""
     try:
-        data = json.loads((backup_dir / "manifest.json").read_text(encoding="utf-8"))
         if type(data["schema_version"]) is not int or data["schema_version"] not in (1, 2) or data["archive_name"] != "database.dump":
             raise ValueError("unsupported format")
         if not isinstance(data["backup_id"], str) or not re.fullmatch(
@@ -158,6 +158,14 @@ def _read_manifest(backup_dir: Path) -> tuple[dict, Fingerprint | dict[str, Fing
         return data, fingerprints, policy
     except (KeyError, TypeError, ValueError, OSError) as exc:
         raise LabError(f"Invalid backup manifest: {exc}") from exc
+
+
+def _read_manifest(backup_dir: Path) -> tuple[dict, Fingerprint | dict[str, Fingerprint], Policy | None]:
+    try:
+        data = json.loads((backup_dir / "manifest.json").read_text(encoding="utf-8"))
+    except (OSError, ValueError) as exc:
+        raise LabError(f"Invalid backup manifest: {exc}") from exc
+    return parse_manifest(data)
 
 
 def verify(adapter: PostgresAdapter, backup_dir: Path, reports_dir: Path) -> tuple[dict, Path]:

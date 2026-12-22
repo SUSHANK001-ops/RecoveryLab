@@ -1,10 +1,11 @@
-# Design notes: v0.2
+# Design notes: v0.3
 
 ## Separation of responsibilities
 
 - `postgres.py`: implementation of PostgreSQL tool operations using Docker Compose.
 - `policy.py`: declarative policy parser and deterministic SELECT/COPY query construction.
 - `engine.py`: orchestration and serialization; accepts a PostgreSQL adapter protocol.
+- `storage.py`: optional S3-compatible publication, catalog and integrity-checked downloads.
 - `__main__.py`: argument parsing, output and exit codes.
 - `tests/`: unit tests with an injected fake adapter and opt-in real PostgreSQL integration tests.
 
@@ -27,6 +28,10 @@ A Go implementation should accept both version-1 and version-2 backup formats, u
 
 Explicit `--policy` uses manifest schema version 2. The archive metadata is unchanged, but `expected_fingerprint` is replaced by `validation_policy` (policy schema version 1) and `expected_checks` (check name to fingerprint map). Each declared check must have exactly one matching expected fingerprint and meet its minimum row count. The verification report has schema version 2 and a `validation_results` array with each check's name, min_rows, expected, actual, status and error. Legacy fingerprint fields are null for policy-enabled reports. Each check fingerprints the exact UTF-8 CSV bytes, sorting selected columns as text under C collation, with explicit null ordering. See [policy format](policies.md).
 
+## Object storage contract
+
+Version 1 and 2 manifests and archives retain their original formats in object storage. An object prefix per backup ID contains the archive and a manifest publication marker. Conditional creation preserves existing keys; a download verifies size, SHA-256 and manifest ID before local publication. See [storage](storage.md) for the lab and provider constraints.
+
 ## Next milestone
 
-Add S3-compatible backup storage and a backup catalog. Keep backups immutable after publication. For production, stronger integrity/authentication, snapshot consistency, privilege isolation, restore resource limits and audited retention must be designed and tested first.
+Run recovery in isolated Kubernetes Jobs with secure workload and resource lifecycle controls. Keep backups immutable after publication. For production, stronger integrity/authentication, snapshot consistency, privilege isolation, restore resource limits and audited retention must be designed and tested first.

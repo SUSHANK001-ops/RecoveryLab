@@ -4,12 +4,14 @@ from __future__ import annotations
 import argparse
 import json
 import sys
+import tempfile
 from pathlib import Path
 
 from . import __version__
 from .engine import backup, verify
 from .policy import load_policy
 from .postgres import ComposePostgres, LabError
+from .storage import S3Store
 
 
 def main() -> int:
@@ -27,11 +29,41 @@ def main() -> int:
     command = commands.add_parser("verify")
     command.add_argument("backup_dir", type=Path)
     command.add_argument("--reports-dir", type=Path, default=Path("reports"))
+    commands.add_parser("storage-init", help="Create the demo bucket on a local endpoint")
+    command = commands.add_parser("upload", help="Publish a local backup to configured object storage")
+    command.add_argument("backup_dir", type=Path)
+    commands.add_parser("catalog", help="List published manifests in object storage")
+    command = commands.add_parser("download", help="Fetch and validate a backup from object storage")
+    command.add_argument("backup_id")
+    command.add_argument("--downloads-dir", type=Path, default=Path("downloads"))
+    command = commands.add_parser("verify-s3", help="Download and verify an object-storage backup")
+    command.add_argument("backup_id")
+    command.add_argument("--reports-dir", type=Path, default=Path("reports"))
     args = parser.parse_args()
     if args.timeout <= 0:
         parser.error("--timeout must be positive")
     adapter = ComposePostgres(args.compose_file, args.timeout)
     try:
+        if args.command in {"storage-init", "upload", "catalog", "download", "verify-s3"}:
+            store = S3Store.from_env()
+            if args.command == "storage-init":
+                result = store.initialize_local_bucket()
+            elif args.command == "upload":
+                result = store.upload(args.backup_dir)
+            elif args.command == "catalog":
+                entries = store.catalog()
+                result = {"count": len(entries), "backups": entries}
+            elif args.command == "download":
+                result = {"backup_dir": str(store.download(args.backup_id, args.downloads_dir))}
+            else:
+                with tempfile.TemporaryDirectory(prefix="recoverylab-s3-") as temporary:
+                    directory = store.download(args.backup_id, Path(temporary))
+                    report, path = verify(adapter, directory, args.reports_dir)
+                result = {"report_path": str(path), "storage": "s3", **report}
+                print(json.dumps(result, indent=2))
+                return 0 if report["status"] == "passed" else 1
+            print(json.dumps(result, indent=2))
+            return 0
         if args.command == "verify":
             location = args.backup_dir
         else:
