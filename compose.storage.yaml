@@ -1,15 +1,18 @@
 # Optional, disposable S3-compatible lab. Do not expose to the internet.
 name: recoverylab-storage
 services:
-  minio:
-    image: quay.io/minio/minio:RELEASE.2025-09-07T16-13-09Z
-    command: ["server", "/data", "--console-address", ":9001"]
+  rustfs:
+    image: rustfs/rustfs:1.0.7
+    command: ["/data"]
     environment:
-      MINIO_ROOT_USER: ${RECOVERYLAB_MINIO_USER:-recoverylab}
-      MINIO_ROOT_PASSWORD: ${RECOVERYLAB_MINIO_PASSWORD:-recoverylab-local-demo-only}
+      RUSTFS_ACCESS_KEY: ${RECOVERYLAB_STORAGE_USER:-recoverylab}
+      RUSTFS_SECRET_KEY: ${RECOVERYLAB_STORAGE_PASSWORD:-recoverylab-local-demo-only}
+      RUSTFS_ADDRESS: ":9000"
+      RUSTFS_CONSOLE_ENABLE: "false"
+      RUSTFS_OBS_LOGGER_LEVEL: "error"
     ports:
-      - "127.0.0.1:${RECOVERYLAB_MINIO_PORT:-9000}:9000"
+      - "127.0.0.1:${RECOVERYLAB_STORAGE_PORT:-9000}:9000"
     volumes:
-      - minio_data:/data
+      - rustfs_data:/data
 volumes:
-  minio_data:
+  rustfs_data:

@@ -48,10 +48,10 @@ jobs:
       - run: python -m pip install ".[s3]"
       - run: docker compose up -d --wait
       - run: docker compose -f compose.storage.yaml up -d
-      - name: Wait for local MinIO
+      - name: Wait for local RustFS
         run: |
           for attempt in $(seq 1 30); do
-            if curl -fsS http://127.0.0.1:9000/minio/health/live; then
+            if curl -fsS http://127.0.0.1:9000/health; then
               exit 0
             fi
             sleep 2

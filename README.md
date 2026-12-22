@@ -4,7 +4,7 @@
 
 RecoveryLab is an open-source infrastructure automation project, starting with PostgreSQL and a local Docker Compose lab. A successful backup is not proof of a successful recovery.
 
-> v0.3.0 — local demonstration only. Not production-ready; use only disposable lab data and trusted archives.
+> v0.3.1 — local demonstration only. Not production-ready; use only disposable lab data and trusted archives.
 
 ## What RecoveryLab does
 
@@ -68,7 +68,7 @@ The `<backup-id>` is a placeholder, not a literal PowerShell argument. Verificat
 
 ### Optional object storage (v0.3)
 
-Follow the [S3 storage and local MinIO lab guide](docs/storage.md) to configure the optional storage backend. The CLI supports `storage-init` (local bucket only), `upload`, `catalog`, `download`, and `verify-s3`. Both the archive and manifest are created conditionally; a published manifest indicates a catalog entry, while successful recovery is confirmed independently.
+Follow the [S3 storage and local RustFS lab guide](docs/storage.md) to configure the optional storage backend. The CLI supports `storage-init` (local bucket only), `upload`, `catalog`, `download`, and `verify-s3`. Both the archive and manifest are created conditionally; a published manifest indicates a catalog entry, while successful recovery is confirmed independently.
 
 ### Run tests
 
@@ -79,7 +79,7 @@ python -m unittest discover -s tests -v
 Remove-Item Env:RECOVERYLAB_INTEGRATION
 ```
 
-On a bash shell use `RECOVERYLAB_INTEGRATION=1 python -m unittest discover -s tests -v` instead of setting the PowerShell environment variable. The two integration tests require both lab services to be running; they cover a successful restore, same-size archive corruption, configurable policy checks and minimum-row rejection. An additional optional storage integration test exercises the full MinIO upload, catalog, download and actual PostgreSQL restore; see the [storage guide](docs/storage.md) for its environment. The remaining tests exercise the engine, policy parser and object-store adapter with fakes.
+On a bash shell use `RECOVERYLAB_INTEGRATION=1 python -m unittest discover -s tests -v` instead of setting the PowerShell environment variable. The two integration tests require both lab services to be running; they cover a successful restore, same-size archive corruption, configurable policy checks and minimum-row rejection. An additional optional storage integration test exercises the full S3-compatible upload, catalog, download and actual PostgreSQL restore; see the [storage guide](docs/storage.md) for its environment. The remaining tests exercise the engine, policy parser and object-store adapter with fakes.
 
 ### Stop the lab
 

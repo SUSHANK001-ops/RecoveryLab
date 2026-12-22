@@ -2,9 +2,9 @@
 
 RecoveryLab can publish trusted local backup artifacts to an S3-compatible endpoint and later download and verify them. The PostgreSQL engine remains independent of storage.
 
-## Run the optional local MinIO lab
+## Run the optional local RustFS lab
 
-Use disposable sample data only. The pinned legacy MinIO image is provided for local reproducibility, not as a production-supported or security-maintained deployment. The upstream community repository is archived. Its API is bound to loopback and the console port is not published. For production, select a maintained S3-compatible service and use its security guidance.
+Use disposable sample data only. The lab uses the official RustFS 1.0.7 image from Docker Hub. The S3 API is bound to loopback and the console is disabled. The previously pinned MinIO image returned HTTP 401 during registry pulls, so v0.3.1 replaces the local backend without changing the S3 API or backup format. Existing local backups remain valid. The storage volume is separate from the old MinIO volume; if an earlier MinIO instance contains data, retain its volume and transfer objects explicitly rather than mounting it into RustFS. For production, use a properly secured, maintained storage deployment.
 
 From the project root in PowerShell:
 
@@ -25,10 +25,10 @@ python -m recoverylab storage-init
 The credentials above are deliberately public local-demo defaults. Never use them outside the isolated lab, never send real AWS credentials to a third-party endpoint, and never commit secrets. If storage is still starting, wait until the following returns a successful status before initializing the bucket:
 
 ```powershell
-Invoke-WebRequest http://127.0.0.1:9000/minio/health/live
+Invoke-WebRequest http://127.0.0.1:9000/health
 ```
 
-To change the host port, set `RECOVERYLAB_MINIO_PORT` before starting Compose and use the matching endpoint. To override the demo credentials, set `RECOVERYLAB_MINIO_USER` and `RECOVERYLAB_MINIO_PASSWORD` before starting it, then update the two corresponding AWS environment variables.
+To change the host port, set `RECOVERYLAB_STORAGE_PORT` before starting Compose and use the matching endpoint. To override the demo credentials, set `RECOVERYLAB_STORAGE_USER` and `RECOVERYLAB_STORAGE_PASSWORD` before starting it, then update the two corresponding AWS environment variables.
 
 ## Create, upload, list and verify
 
@@ -64,7 +64,7 @@ A failed manifest upload can leave an uncatalogued archive. The tool intentional
 
 The lab uses normal boto3 credential discovery and supports an explicitly configured HTTPS endpoint, preexisting bucket and optional `RECOVERYLAB_S3_PREFIX` (default backups). Remote bucket creation is refused. Use least-privilege permissions scoped to the selected bucket and prefix (ListBucket, GetObject, PutObject), an appropriate region, TLS, encryption, retention and access logging. No real AWS bucket is needed or created by the local lab.
 
-The S3-compatible provider must support conditional PutObject with If-None-Match. The current storage integration is designed for the local MinIO service, not an independently verified AWS deployment. SDK/server combinations may differ. The lab caps archives at 512 MiB and manifests at 1 MiB, uses single-object uploads, and does not yet configure encryption, retention, retries for partial publications, multipart transfers, or lifecycle deletion. Hashes detect accidental corruption but do not authenticate an archive.
+The S3-compatible provider must support conditional PutObject with If-None-Match. The current storage integration is designed for the local RustFS service, not an independently verified AWS deployment. SDK/server combinations may differ. The lab caps archives at 512 MiB and manifests at 1 MiB, uses single-object uploads, and does not yet configure encryption, retention, retries for partial publications, multipart transfers, or lifecycle deletion. Hashes detect accidental corruption but do not authenticate an archive.
 
 ## Tests and stopping the lab
 

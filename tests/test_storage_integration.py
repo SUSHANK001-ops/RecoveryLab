@@ -1,4 +1,4 @@
-"""Opt-in real MinIO + PostgreSQL integration; uses a unique test prefix."""
+"""Opt-in real S3-compatible storage + PostgreSQL integration; uses a unique test prefix."""
 import os
 import tempfile
 import unittest
@@ -20,6 +20,20 @@ class StorageIntegrationTests(unittest.TestCase):
         store = S3Store(configured.client, configured.bucket,
                         f"tests/{uuid.uuid4().hex}", local=True)
         store.initialize_local_bucket()
+        # Verify the provider itself enforces conditional creation, independently
+        # of the application's head-object duplicate guard.
+        probe = f"{store.prefix}/conditional-write-probe"
+        store.client.put_object(Bucket=store.bucket, Key=probe, Body=b"original", IfNoneMatch="*")
+        with self.assertRaises(Exception) as rejected:
+            store.client.put_object(Bucket=store.bucket, Key=probe, Body=b"replacement", IfNoneMatch="*")
+        response = getattr(rejected.exception, "response", {})
+        self.assertIn(response.get("Error", {}).get("Code"),
+                      ("412", "PreconditionFailed", "409", "ConditionalRequestConflict"))
+        original = store.client.get_object(Bucket=store.bucket, Key=probe)["Body"]
+        try:
+            self.assertEqual(original.read(), b"original")
+        finally:
+            original.close()
         adapter = ComposePostgres(Path("compose.yaml"))
         policy = load_policy(Path("examples/policy.json"))
         with tempfile.TemporaryDirectory() as temporary:
