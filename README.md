@@ -71,6 +71,10 @@ docker compose down
 
 This stops the containers; the named source volume is retained. Only when you want to delete all disposable lab volumes and reset the demo dataset, run `docker compose down --volumes`. Local backups and reports are still retained.
 
+## Verified local results
+
+See [v0.1 verification evidence](docs/verification-v0.1.md) for the actual Windows lab run, test results and measurement limitations.
+
 ## Outputs and terminology
 
 - **Backup manifest:** backup ID, capture timestamps, archive digest, size and expected dataset fingerprint.
