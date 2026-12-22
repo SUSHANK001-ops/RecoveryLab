@@ -91,7 +91,7 @@ This stops the containers; the named source volume is retained. Only when you wa
 
 ## Verified local results
 
-See [v0.1 verification evidence](docs/verification-v0.1.md) and [v0.2 verification evidence](docs/verification-v0.2.md) for the actual Windows lab runs, test results and measurement limitations.
+See [v0.1 verification evidence](docs/verification-v0.1.md), [v0.2 verification evidence](docs/verification-v0.2.md), and [v0.3.1 storage verification](docs/verification-v0.3.md) for the actual Windows lab runs, test results and measurement limitations.
 
 ## Outputs and terminology
 
