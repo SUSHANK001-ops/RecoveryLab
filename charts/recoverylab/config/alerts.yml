@@ -1,0 +1,45 @@
+groups:
+  - name: recoverylab
+    rules:
+      - alert: RecoveryLabExporterUnavailable
+        expr: up{job="recoverylab"} == 0
+        for: 1m
+        labels:
+          severity: critical
+        annotations:
+          summary: RecoveryLab report exporter is unreachable
+      - alert: RecoveryLabNoReports
+        expr: sum(recoverylab_report_count) == 0
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: No completed recovery reports have been retained
+      - alert: RecoveryLabLatestRunFailed
+        expr: recoverylab_last_run_success == 0
+        for: 30s
+        labels:
+          severity: critical
+        annotations:
+          summary: Latest recovery verification failed
+      - alert: RecoveryLabInvalidReports
+        expr: recoverylab_invalid_report_count > 0
+        for: 1m
+        labels:
+          severity: warning
+        annotations:
+          summary: Some recovery report files are malformed or unreadable
+      - alert: RecoveryLabSuccessStale
+        expr: (time() - recoverylab_last_success_timestamp_seconds > 86400) and (recoverylab_last_success_timestamp_seconds > 0)
+        for: 1m
+        labels:
+          severity: warning
+        annotations:
+          summary: No successful retained recovery report in the last 24 hours
+      - alert: RecoveryLabVerificationSlow
+        expr: recoverylab_last_verification_seconds > 30
+        for: 30s
+        labels:
+          severity: warning
+        annotations:
+          summary: Latest database verification exceeded the 30-second lab threshold

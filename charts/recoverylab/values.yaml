@@ -1,0 +1,13 @@
+# Fixed Service, PVC and Secret names match the RecoveryLab CLI contract.
+storage:
+  image: rustfs/rustfs:1.0.7
+  size: 1Gi
+reports:
+  size: 1Gi
+worker:
+  image: recoverylab:0.6.0
+prometheus:
+  image: prom/prometheus:v3.17.0
+grafana:
+  enabled: true
+  image: grafana/grafana:13.4.1

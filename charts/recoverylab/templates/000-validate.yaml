@@ -1,0 +1,3 @@
+{{- if ne .Release.Namespace "recoverylab" -}}
+{{- fail "RecoveryLab requires release namespace recoverylab (fixed CLI service/PVC contract)" -}}
+{{- end -}}

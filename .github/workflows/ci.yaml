@@ -16,6 +16,7 @@ jobs:
         with:
           python-version: ${{ matrix.python }}
       - run: python -m unittest discover -s tests -v
+      - run: python lab/sync_helm_chart.py --check
   integration:
     runs-on: ubuntu-latest
     timeout-minutes: 10
@@ -94,20 +95,29 @@ jobs:
           # multi-platform image indexes from the host Docker store.
           docker exec recoverylab-control-plane crictl pull docker.io/rustfs/rustfs:1.0.7
           docker exec recoverylab-control-plane crictl pull docker.io/library/postgres:17-bookworm
-      - name: Deploy in-cluster storage
+      - uses: azure/setup-helm@v5.0.1
+        with:
+          version: v3.21.4
+      - name: Validate and package Helm chart
+        run: |
+          python lab/sync_helm_chart.py --check
+          helm lint charts/recoverylab --namespace recoverylab --kube-version 1.33.1 --strict
+          helm template recoverylab charts/recoverylab --namespace recoverylab --kube-version 1.33.1 --set grafana.enabled=false > /tmp/recoverylab-headless.yaml
+          if grep -q 'name: recoverylab-grafana' /tmp/recoverylab-headless.yaml; then
+            echo "Grafana must be omitted when disabled"
+            exit 1
+          fi
+          if helm template recoverylab charts/recoverylab --namespace wrong --kube-version 1.33.1 >/dev/null 2>&1; then
+            echo "Chart must reject unsupported namespaces"
+            exit 1
+          fi
+          helm package charts/recoverylab --destination /tmp
+      - name: Install storage and monitored recovery lab using Helm
         run: |
           kubectl --context kind-recoverylab apply -f kubernetes/namespace.yaml
           kubectl --context kind-recoverylab -n recoverylab create secret generic recoverylab-lab --from-literal=storage-access=recoverylab --from-literal=storage-secret=recoverylab-local-demo-only --from-literal=postgres-password=recoverylab-pg-local-demo-only
-          kubectl --context kind-recoverylab apply -f kubernetes/storage.yaml -f kubernetes/recovery-networkpolicy.yaml
-          kubectl --context kind-recoverylab -n recoverylab rollout status deployment/rustfs --timeout=240s
-      - name: Deploy report persistence and monitoring
-        run: |
           kubectl --context kind-recoverylab -n recoverylab create secret generic recoverylab-grafana --from-literal=admin-password=recoverylab-grafana-local-demo-only
-          kubectl --context kind-recoverylab apply -k kubernetes/monitoring
-          kubectl --context kind-recoverylab apply -k kubernetes/monitoring/grafana
-          kubectl --context kind-recoverylab -n recoverylab rollout status deployment/recoverylab-exporter --timeout=300s
-          kubectl --context kind-recoverylab -n recoverylab rollout status deployment/recoverylab-prometheus --timeout=300s
-          kubectl --context kind-recoverylab -n recoverylab rollout status deployment/recoverylab-grafana --timeout=300s
+          helm upgrade --install recoverylab /tmp/recoverylab-0.1.0.tgz --kube-context kind-recoverylab --namespace recoverylab --wait --timeout 8m
           kubectl --context kind-recoverylab -n recoverylab exec deployment/recoverylab-prometheus -- /bin/promtool check config /etc/prometheus/prometheus.yml
       - name: Publish backup and execute recovery Job
         run: |
@@ -175,6 +185,11 @@ jobs:
           prom=$!
           trap 'kill "$prom" 2>/dev/null || true' EXIT
           python lab/check_observability.py resolved
+      - name: Verify retained data survives Helm uninstall
+        run: |
+          helm uninstall recoverylab --kube-context kind-recoverylab --namespace recoverylab --wait --timeout 3m
+          kubectl --context kind-recoverylab -n recoverylab get pvc rustfs-data recoverylab-reports
+          kubectl --context kind-recoverylab -n recoverylab get secret recoverylab-lab recoverylab-grafana
       - name: Diagnose failed lab
         if: failure()
         run: |

@@ -85,6 +85,10 @@ Follow the [monitoring guide](docs/monitoring.md) to persist Kubernetes Job repo
 
 Follow the [benchmarking guide](docs/benchmarking.md) to execute repeated recoveries, measure Job completion and validate controlled faults on disposable downloads without changing the published backup. The [verified Windows lab benchmark](docs/verification-v0.6.md) passed five baseline recoveries, detected four intentional faults, and passed a final recovery (median verification: 0.7848 s; median Job wall time: 10.402 s). These are small-lab measurements, not production RTOs.
 
+### Optional Helm packaging
+
+The [Helm chart and guide](docs/helm.md) package the v0.6.0 lab with configurable images, PVC sizes and optional Grafana. Use a fresh disposable namespace/cluster; do not install over the existing manual deployment. Chart version 0.1.0 is the first packaging milestone toward the Python v1.0 release.
+
 ### Run tests
 
 ```powershell
@@ -127,7 +131,7 @@ See [architecture and design limits](docs/design.md) for the format and future G
 | v0.4 | Isolated Kubernetes recovery Jobs |
 | v0.5 | Prometheus metrics, dashboards and alerts |
 | v0.6 | Reliability benchmarks and fault injection in lab |
-| v1.0 | Helm packaging, release documentation |
+| v1.0 | Helm packaging (chart 0.1.0), release verification and documentation |
 | v2.0 | Go implementation with shared contract and parity tests |
 
 ## Limitations
