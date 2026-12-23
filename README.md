@@ -1,143 +1,161 @@
 # RecoveryLab
 
-**Verify that a PostgreSQL backup can actually be recovered.**
+**A backup is only useful if it can be recovered.**
 
-RecoveryLab is an open-source infrastructure automation project, starting with PostgreSQL and a local Docker Compose lab. A successful backup is not proof of a successful recovery.
+RecoveryLab is a Python-based PostgreSQL disaster-recovery verification lab. It turns a backup into measurable evidence: restore it in an isolated database, compare its contents against the backup-time validation contract, record the result, and make failures observable.
 
-> v1.0.0 — local demonstration only. Not production-ready; use only disposable lab data and trusted archives.
+[CI](https://github.com/SUSHANK001-ops/RecoveryLab/actions/workflows/ci.yaml) · [v1.0.0 release](https://github.com/SUSHANK001-ops/RecoveryLab/releases/tag/v1.0.0) · [Documentation](docs/README.md) · [MIT license](LICENSE)
 
-## What RecoveryLab does
+[![RecoveryLab CI](https://github.com/SUSHANK001-ops/RecoveryLab/actions/workflows/ci.yaml/badge.svg?branch=main)](https://github.com/SUSHANK001-ops/RecoveryLab/actions/workflows/ci.yaml)
+[![Release](https://img.shields.io/badge/release-v1.0.0-2563eb)](https://github.com/SUSHANK001-ops/RecoveryLab/releases/tag/v1.0.0)
+[![Python](https://img.shields.io/badge/Python-3.11%2B-3776AB?logo=python&logoColor=white)](pyproject.toml)
+[![PostgreSQL](https://img.shields.io/badge/PostgreSQL-17-4169E1?logo=postgresql&logoColor=white)](compose.yaml)
+[![License](https://img.shields.io/badge/license-MIT-238636)](LICENSE)
 
-- Creates a PostgreSQL custom-format backup using `pg_dump`.
-- Records the archive size, SHA-256 and a deterministic fingerprint of the seeded dataset.
-- Restores a verified archive into a new database on a separate container.
-- Checks the restored data and records the measured restore duration.
-- Supports optional JSON policies with named table/column checks, minimum row counts and individual validation outcomes.
-- Publishes, lists and retrieves backups in S3-compatible object storage, with archive integrity validation before recovery.
-- Generates disposable Kubernetes recovery Jobs with a pod-local PostgreSQL sidecar and in-cluster S3 storage.
-- Retains optional Kubernetes verification reports and exposes Prometheus metrics, Grafana dashboards and lab alert rules.
-- Runs sequential Kubernetes recovery benchmarks and isolated fault drills with measured outcomes.
-- Emits machine-readable JSON reports, fails with a non-zero exit code, and attempts cleanup even when recovery fails.
+> **Scope:** a reproducible development lab for disposable sample data and trusted backup archives. It is not a production backup service, a production security boundary, or an RTO/RPO guarantee.
 
-The default local workflow needs no cloud account, exposed database ports or extra Python packages. S3-compatible storage is optional.
+## Why RecoveryLab?
+
+A successful `pg_dump` proves that a command completed, not that an application can recover its data. RecoveryLab verifies archive integrity **and** restored table content, reports exactly where a recovery failed, and tests the monitoring response. All of this can run on a single laptop without a cloud account.
+
+| Capability | Implementation |
+| --- | --- |
+| Backup & validation | PostgreSQL 17 custom-format archive; SHA-256, deterministic CSV fingerprints and optional JSON policies |
+| Object storage | RustFS / S3-compatible API; conditional publication with a manifest marker |
+| Isolated recovery | Fresh database in Compose or fresh PostgreSQL sidecar in a Kubernetes Job |
+| Observability | Persisted JSON reports, Prometheus metrics and six alert rules, provisioned Grafana dashboard |
+| Reliability experiments | Sequential control runs, isolated fault drills and measured latency |
+| Delivery | GitHub Actions, Helm, Python wheel and source distribution, release checksums |
 
 ## Architecture
 
 ```mermaid
 flowchart LR
-    A[(Source PostgreSQL)] -->|pg_dump| B[Archive + manifest]
-    B --> C{Checksum matches?}
-    C -->|Yes| D[(Disposable recovery database)]
-    C -->|No| F[Failed report]
-    D --> E{Dataset fingerprint matches?}
-    E --> G[JSON report + cleanup]
+    subgraph Host["Local workstation / CI"]
+        S[(Source PostgreSQL 17)]
+        CLI["Python CLI"]
+        A["database.dump + manifest.json"]
+        CLI -->|"pg_dump + fingerprint"| S
+        S --> A
+        A -->|"local verify"| L[(Separate recovery DB)]
+    end
+    subgraph Cluster["Disposable kind cluster"]
+        O[(RustFS / S3)]
+        subgraph J["Recovery Job Pod"]
+            V["Verifier"]
+            DB[(PostgreSQL sidecar)]
+            V -->|"restore + validate + cleanup"| DB
+        end
+        R[(Report PVC)]
+        E["Read-only exporter"]
+        P["Prometheus"]
+        G["Grafana"]
+        O -->|"verified download"| V
+        V -->|"JSON result"| R
+        R --> E
+        P -->|"scrape"| E
+        G -->|"query"| P
+    end
+    A -->|"archive then manifest"| O
+    L -->|"JSON result"| LR["Local reports"]
 ```
 
-In the Docker Compose lab, the source and recovery services have no network access and no published ports. The CLI reaches PostgreSQL tools through Docker Compose exec, using each container's local Unix socket. The recovery operations accept only generated database names; they never drop the source database.
+The worker does not connect back to the live source database. It checks the archive before restoring it and checks data against the stored manifest rather than today's source. [Design and file contracts](docs/design.md).
 
-## Quick start (Windows PowerShell, macOS or Linux)
+## Quick start: verify your first backup
 
-Prerequisites: Python 3.11+, Docker Engine/Desktop running, Docker Compose v2. Open your terminal in this directory.
+**Requirements:** Python 3.11+, Docker Engine/Desktop and Docker Compose v2. Windows PowerShell commands below; the local Python commands also work on Linux/macOS.
 
 ```powershell
+git clone https://github.com/SUSHANK001-ops/RecoveryLab.git
+cd RecoveryLab
 docker compose up -d --wait
-python -m recoverylab --help
-python -m recoverylab run
-```
-
-The last command creates a backup in `backups/<id>/` and a report in `reports/<id>.json`. The printed JSON includes those paths. A passing run should report 1,000 verified sample records, successful cleanup and a measured restore duration; the actual duration depends on your machine.
-
-### Configurable validation policies (v0.2)
-
-```powershell
+python -m recoverylab --version
 python -m recoverylab run --policy examples/policy.json
 ```
 
-A policy specifies named checks, table names, selected columns, ordering columns, and optional minimum row counts. The bundled example validates both the content and IDs of the demo table. Several tables can be included by adding checks for existing application tables.
+The source container seeds 1,000 demo rows on first initialization. The last command creates the archive in `backups/`, restores it into the separate recovery container, verifies both policy checks, cleans up the disposable database and writes a report under `reports/`.
 
-RecoveryLab captures expected fingerprints before and after the dump, records the policy and results in a version-2 manifest, then applies the stored policy after restoring. A single failed check fails the overall verification, but other checks still run and cleanup is attempted. A minimum row count below the configured threshold rejects the backup before publication.
+Look for `status: passed`, `archive_integrity: passed`, `data_integrity: passed`, `cleanup: passed` and passing `validation_results` with 1,000 rows each. Actual IDs, hashes and timing depend on the backup/run. No extra Python dependency is needed for the Compose-only lab.
 
-No policy file is required at restore time. The default command without `--policy` continues to create and verify the original version-1 manifest format. See [policy format](docs/policies.md) for details.
-
-### Verify an existing backup
+### Verify a backup again, without creating another one
 
 ```powershell
-python -m recoverylab backup
-# Substitute the backup directory printed by the command above:
-python -m recoverylab verify backups/<backup-id>
+$backup = python -m recoverylab backup --policy examples/policy.json | ConvertFrom-Json
+python -m recoverylab verify $backup.backup_dir
 ```
 
-The `<backup-id>` is a placeholder, not a literal PowerShell argument. Verification does not read the live source database.
+### Choose your next experiment
 
-### Optional object storage (v0.3)
+| Goal | Guide |
+| --- | --- |
+| Run the complete workflow on Windows | [Step-by-step operating guide](docs/usage.md) |
+| Upload, list, download and verify S3 backups | [Object storage](docs/storage.md) |
+| Run a recovery in Kubernetes | [Kubernetes Jobs](docs/kubernetes.md) |
+| Monitor success, failure and freshness | [Prometheus & Grafana](docs/monitoring.md) |
+| Repeat recoveries and prove failures are detected | [Reliability experiments](docs/benchmarking.md) |
+| Install/validate a packaged stack | [Helm](docs/helm.md) |
+| Understand every command and exit code | [CLI reference](docs/cli-reference.md) |
+| Diagnose problems without deleting your data | [Troubleshooting](docs/troubleshooting.md) |
 
-Follow the [S3 storage and local RustFS lab guide](docs/storage.md) to configure the optional storage backend. The CLI supports `storage-init` (local bucket only), `upload`, `catalog`, `download`, and `verify-s3`. Both the archive and manifest are created conditionally; a published manifest indicates a catalog entry, while successful recovery is confirmed independently.
+## Verified results
 
-### Optional Kubernetes recovery Jobs (v0.4)
+The following are real results, not projected performance. A Windows kind lab ran five baseline recoveries, four controlled failure scenarios and a final intact recovery on 23 December 2026, using a 1,000-row PostgreSQL demo backup (worker v0.6.0). Version 1.0.0 retains the same behavior and passed its own CI suite.
 
-Follow the [kind deployment and recovery guide](docs/kubernetes.md) to run the verifier as a Kubernetes Job. The in-cluster RustFS service holds the archive, while a native PostgreSQL 17 sidecar provides a fresh recovery database for every Job. The worker requires neither Docker access nor a connection to the source database. Use Kubernetes 1.33+ and disposable trusted lab archives only.
+| Experiment | Observed outcome |
+| --- | --- |
+| Baselines | 5 / 5 passed |
+| Controlled faults | 4 / 4 detected at the expected stage |
+| Final intact recovery | Passed |
+| Monitoring drill | Failed-recovery alert fired, then resolved after a successful recovery |
 
-### Optional recovery observability (v0.5)
+| Measured duration | Min (s) | Median (s) | Max (s) |
+| --- | ---: | ---: | ---: |
+| Database restore | 0.0763 | 0.1562 | 0.2043 |
+| Database verification | 0.4151 | 0.7848 | 0.9969 |
+| End-to-end Kubernetes Job | 7.9069 | 10.4020 | 12.9713 |
 
-Follow the [monitoring guide](docs/monitoring.md) to persist Kubernetes Job reports, scrape metrics with Prometheus, view the provisioned Grafana dashboard, and test a failed-recovery alert. The local CLI also supports `metrics` and `serve-metrics` for an existing report directory.
+Job time includes startup, scheduling, transfer and polling. Verification does not include those costs. Five observations are not enough for a stable p95 or any production recovery-time claim.
 
-### Optional reliability benchmark and fault drills (v0.6)
+[Benchmark evidence](docs/verification-v0.6.md) · [Monitoring drill evidence](docs/verification-v0.5.md) · [v1.0 CI and release evidence](docs/verification-v1.0.md)
 
-Follow the [benchmarking guide](docs/benchmarking.md) to execute repeated recoveries, measure Job completion and validate controlled faults on disposable downloads without changing the published backup. The [verified Windows lab benchmark](docs/verification-v0.6.md) passed five baseline recoveries, detected four intentional faults, and passed a final recovery (median verification: 0.7848 s; median Job wall time: 10.402 s). These are small-lab measurements, not production RTOs.
-
-### Optional Helm packaging
-
-The [Helm chart and guide](docs/helm.md) package the v1.0.0 lab with configurable images, PVC sizes and optional Grafana. Use a fresh disposable namespace/cluster; do not install over the existing manual deployment. The chart and Python worker share version 1.0.0. See the [release notes](CHANGELOG.md) for validation evidence and release packaging.
-
-### Run tests
+## Run tests and inspect CI
 
 ```powershell
 python -m unittest discover -s tests -v
-$env:RECOVERYLAB_INTEGRATION = "1"
-python -m unittest discover -s tests -v
-Remove-Item Env:RECOVERYLAB_INTEGRATION
+python lab/sync_helm_chart.py --check
 ```
 
-On a bash shell use `RECOVERYLAB_INTEGRATION=1 python -m unittest discover -s tests -v` instead of setting the PowerShell environment variable. The two integration tests require both lab services to be running; they cover a successful restore, same-size archive corruption, configurable policy checks and minimum-row rejection. An additional optional storage integration test exercises the full S3-compatible upload, catalog, download and actual PostgreSQL restore; see the [storage guide](docs/storage.md) for its environment. The remaining tests exercise the engine, policy parser, object-store adapter Kubernetes Job generator, report metrics exporter, private fault fixtures and benchmark orchestration. CI also includes a kind job for live cluster verification, monitoring assertions and mixed recovery experiments.
+65 unit tests passed in the release workspace; three integration tests require the opt-in PostgreSQL / S3 labs. See [test and CI instructions](docs/testing.md) for running all 68 locally and the five hosted CI jobs.
 
-### Stop the lab
+## Repository map
+
+| Path | Responsibility |
+| --- | --- |
+| `recoverylab/` | CLI, orchestration, PostgreSQL adapter, validation policies, storage, metrics, Jobs and benchmarks |
+| `compose.yaml` | Isolated sample source and recovery PostgreSQL containers |
+| `compose.storage.yaml` | Optional loopback S3-compatible storage |
+| `lab/` | Seed data, monitoring assertions and Helm-generation script |
+| `examples/` | Sample validation policy |
+| `kubernetes/` | Canonical storage, NetworkPolicy and monitoring manifests |
+| `charts/recoverylab/` | Helm packaging generated from the canonical resources |
+| `tests/` | Unit, contract and opt-in integration tests |
+| `docs/` | Operation, architecture, troubleshooting and actual verification evidence |
+| `.github/workflows/` | CI and tagged release pipeline |
+
+## Safety, limitations and cleanup
+
+Only restore trusted lab backups. SHA-256 detects mismatches but does not authenticate an archive. No production credentials, backup retention, PITR, snapshot-consistent verification, external notifications, or production network isolation are provided. The policy verifies selected tables/columns only. Reports and object storage use PVCs in the cluster; Grafana and Prometheus runtime storage is ephemeral.
 
 ```powershell
+docker compose -f compose.storage.yaml down
 docker compose down
 ```
 
-This stops the containers; the named source volume is retained. Only when you want to delete all disposable lab volumes and reset the demo dataset, run `docker compose down --volumes`. Local backups and reports are still retained.
+These stop the local Compose services while preserving named volumes. Do not add `--volumes`, delete PVCs, or delete a kind cluster unless you intentionally want to remove its lab state. Helm is for a **fresh** lab; do not install over manually managed resources.
 
-## Verified local results
-
-See [v0.1 verification evidence](docs/verification-v0.1.md), [v0.2 verification evidence](docs/verification-v0.2.md), [v0.3.1 storage verification](docs/verification-v0.3.md), [v0.4 Kubernetes verification](docs/verification-v0.4.md), [v0.5 monitoring verification](docs/verification-v0.5.md), [v0.6 live benchmark verification](docs/verification-v0.6.md), and [Helm packaging verification](docs/verification-v1.0.md) for the actual Windows lab runs, test results and measurement limitations.
-
-## Outputs and terminology
-
-- **Backup manifest:** backup ID, capture timestamps, archive digest, size and expected dataset fingerprint.
-- **Verification report:** run ID, integrity results, failure stage, measured restore time, cleanup status and error detail.
-- **Restore duration:** wall-clock duration of the restore command, including process overhead. It is not a measured production recovery time objective (RTO).
-- **Verification duration:** measured database verification workflow including creation, restore, data checks and cleanup, excluding S3 download, Pod scheduling and database startup.
-
-See [architecture and design limits](docs/design.md) for the format and future Go migration.
-
-## Roadmap
-
-| Version | Scope |
-|---|---|
-| v0.1 | Local backup, restore, data validation and failure reports |
-| v0.2 | Configurable validation policies and additional test scenarios |
-| v0.3 | S3-compatible storage and backup catalog |
-| v0.4 | Isolated Kubernetes recovery Jobs |
-| v0.5 | Prometheus metrics, dashboards and alerts |
-| v0.6 | Reliability benchmarks and fault injection in lab |
-| v1.0 | Python lab milestone, Helm packaging and tagged release workflow |
-| v2.0 | Go implementation with shared contract and parity tests |
-
-## Limitations
-
-Validation checks only explicitly selected columns and tables; it does not verify every database object or concurrent production workload. Fingerprints currently buffer the selected CSV in memory, so this is intended for small lab datasets. Before/after checks do not guarantee that a changing database snapshot matches the fingerprint. The SHA-256 digest detects accidental corruption but does not authenticate an archive; only restore backups you trust. Both servers use the same major PostgreSQL version. There is no production credentials management, retention policy, PITR, RPO assessment, cross-version compatibility, production Kubernetes hardening, automated report retention or external alert delivery yet. Cleanup is best-effort if Docker itself fails.
+Python remains the active implementation; a Go port is deferred. See [changelog](CHANGELOG.md) and [documentation](docs/README.md).
 
 ## License
 
-MIT.
+[MIT](LICENSE).

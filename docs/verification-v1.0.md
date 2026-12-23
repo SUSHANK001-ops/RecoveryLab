@@ -30,3 +30,9 @@ See the [measured benchmark](verification-v0.6.md) for actual timings and their 
 ## Version-bumped source checks
 
 The v1.0.0 source passed chart generation consistency and 65 local unit tests (three live integration tests skipped because their lab services were not running in the build workspace). Setuptools built the wheel and source distribution, and an isolated virtual environment installed the wheel and returned version `1.0.0`. The source archive includes the Compose files, Helm/Kubernetes configuration, lab tooling, docs and tests. The new CI run independently verifies the versioned images, full real recovery suite and packaging before a release is published.
+
+## Final release verification
+
+The v1.0.0 Python CLI version and local Helm archive `dist/recoverylab-1.0.0.tgz` were confirmed in Windows PowerShell.
+
+The [main-branch v1.0.0 CI run](https://github.com/SUSHANK001-ops/RecoveryLab/actions/runs/51333371617) completed with all five jobs successful. The subsequent [tagged release workflow](https://github.com/SUSHANK001-ops/RecoveryLab/actions/runs/51334543070) also completed successfully, including the build and checksum/publish steps. [Release v1.0.0](https://github.com/SUSHANK001-ops/RecoveryLab/releases/tag/v1.0.0) is the published Python/Helm milestone. The local benchmark timings remain those measured on v0.6.0, rather than a newly measured v1.0.0 local benchmark.
