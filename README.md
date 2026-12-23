@@ -83,7 +83,7 @@ Follow the [monitoring guide](docs/monitoring.md) to persist Kubernetes Job repo
 
 ### Optional reliability benchmark and fault drills (v0.6)
 
-Follow the [benchmarking guide](docs/benchmarking.md) to execute repeated recoveries, measure Job completion and validate controlled faults on disposable downloads without changing the published backup.
+Follow the [benchmarking guide](docs/benchmarking.md) to execute repeated recoveries, measure Job completion and validate controlled faults on disposable downloads without changing the published backup. The [verified Windows lab benchmark](docs/verification-v0.6.md) passed five baseline recoveries, detected four intentional faults, and passed a final recovery (median verification: 0.7848 s; median Job wall time: 10.402 s). These are small-lab measurements, not production RTOs.
 
 ### Run tests
 
@@ -106,7 +106,7 @@ This stops the containers; the named source volume is retained. Only when you wa
 
 ## Verified local results
 
-See [v0.1 verification evidence](docs/verification-v0.1.md), [v0.2 verification evidence](docs/verification-v0.2.md), [v0.3.1 storage verification](docs/verification-v0.3.md), [v0.4 Kubernetes verification](docs/verification-v0.4.md), and [v0.5 monitoring verification](docs/verification-v0.5.md) for the actual Windows lab runs, test results and measurement limitations.
+See [v0.1 verification evidence](docs/verification-v0.1.md), [v0.2 verification evidence](docs/verification-v0.2.md), [v0.3.1 storage verification](docs/verification-v0.3.md), [v0.4 Kubernetes verification](docs/verification-v0.4.md), [v0.5 monitoring verification](docs/verification-v0.5.md), and [v0.6 live benchmark verification](docs/verification-v0.6.md) for the actual Windows lab runs, test results and measurement limitations.
 
 ## Outputs and terminology
 
