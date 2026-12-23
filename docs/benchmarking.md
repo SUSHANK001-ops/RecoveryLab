@@ -9,8 +9,8 @@ Reuse the [Kubernetes lab](kubernetes.md) and [monitoring setup](monitoring.md).
 ```powershell
 git pull --ff-only
 python -m recoverylab --version
-docker build --provenance=false --sbom=false -f Dockerfile.k8s -t recoverylab:0.6.0 .
-kind load docker-image recoverylab:0.6.0 --name recoverylab
+docker build --provenance=false --sbom=false -f Dockerfile.k8s -t recoverylab:1.0.0 .
+kind load docker-image recoverylab:1.0.0 --name recoverylab
 kubectl --context kind-recoverylab apply -k kubernetes/monitoring
 kubectl --context kind-recoverylab -n recoverylab rollout status deployment/recoverylab-exporter --timeout=300s
 ```

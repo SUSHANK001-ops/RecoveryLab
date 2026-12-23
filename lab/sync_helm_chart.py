@@ -64,7 +64,7 @@ def resources() -> dict[Path, str]:
         ("image: rustfs/rustfs:1.0.7", "image: {{ .Values.storage.image | quote }}"),
     ))
     reports = template("monitoring/reports.yaml", pvc_size("reports", "recoverylab-reports") + (
-        ("image: recoverylab:0.6.0", "image: {{ .Values.worker.image | quote }}"),
+        ("image: recoverylab:1.0.0", "image: {{ .Values.worker.image | quote }}"),
     ))
     prom = pod_annotations(template("monitoring/prometheus.yaml", (
         ("image: prom/prometheus:v3.17.0", "image: {{ .Values.prometheus.image | quote }}"),

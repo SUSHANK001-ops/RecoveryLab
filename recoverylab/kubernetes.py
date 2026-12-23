@@ -9,7 +9,7 @@ from .faults import LAB_FAULTS
 
 NAMESPACE = "recoverylab"
 SECRET = "recoverylab-lab"
-IMAGE = "recoverylab:0.6.0"
+IMAGE = "recoverylab:1.0.0"
 BACKUP_ID = re.compile(r"[0-9a-f]{32}")
 DNS_LABEL = re.compile(r"[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?")
 

@@ -9,8 +9,8 @@ Follow [Kubernetes recovery](kubernetes.md) first. Keep the cluster, RustFS and 
 ```powershell
 git pull --ff-only
 python -m recoverylab --version
-docker build --provenance=false --sbom=false -f Dockerfile.k8s -t recoverylab:0.6.0 .
-kind load docker-image recoverylab:0.6.0 --name recoverylab
+docker build --provenance=false --sbom=false -f Dockerfile.k8s -t recoverylab:1.0.0 .
+kind load docker-image recoverylab:1.0.0 --name recoverylab
 ```
 
 The build's attestation flags are for the disposable local/CI image import workaround, not a recommendation to omit provenance from releases.

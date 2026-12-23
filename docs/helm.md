@@ -1,17 +1,18 @@
-# Helm packaging (chart 0.1.0)
+# Helm packaging (chart 1.0.0)
 
-Install the same disposable RecoveryLab storage and monitoring stack as the manual Kubernetes manifests using a single Helm release. Chart version 0.1.0 packages the existing Python worker 0.6.0. It does not upgrade the worker or change backup/report formats.
+Install the same disposable RecoveryLab storage and monitoring stack as the manual Kubernetes manifests using a single Helm release. Chart version 1.0.0 packages the existing Python worker 1.0.0. The release retains the v0.6 backup/report formats and tested recovery behavior.
 
 The CLI still creates on-demand isolated recovery Jobs, not Helm hooks. Their names, namespace, Secrets, storage service and report PVC are a fixed contract. Consequently the chart supports only namespace `recoverylab` and one installation in that namespace.
 
 ## Validate without changing your existing cluster
 
-Requires Helm 3 (CI pins 3.21.4) and Kubernetes 1.33 or later. From the repository root:
+Requires Helm 3 or 4 and Kubernetes 1.33 or later. CI pins Helm 3.21.4; Helm 4.1.4 successfully linted and packaged the preceding chart. From the repository root:
 
 ```powershell
 helm version
 helm lint charts/recoverylab --namespace recoverylab --kube-version 1.33.1 --strict
 helm template recoverylab charts/recoverylab --namespace recoverylab --kube-version 1.33.1
+New-Item -ItemType Directory -Force dist
 helm package charts/recoverylab --destination dist
 ```
 
@@ -23,7 +24,7 @@ Do **not** install over a namespace already created with the manual manifests. H
 
 ```powershell
 kind create cluster --name recoverylab-helm
-kind load docker-image recoverylab:0.6.0 --name recoverylab-helm
+kind load docker-image recoverylab:1.0.0 --name recoverylab-helm
 docker exec recoverylab-helm-control-plane crictl pull docker.io/rustfs/rustfs:1.0.7
 docker exec recoverylab-helm-control-plane crictl pull docker.io/library/postgres:17-bookworm
 kubectl --context kind-recoverylab-helm apply -f kubernetes/namespace.yaml
@@ -59,7 +60,7 @@ The benchmark runner remains restricted to context `kind-recoverylab` on a loopb
 | `storage.image` | `rustfs/rustfs:1.0.7` | Demo object store |
 | `storage.size` | `1Gi` | Object-store PVC request |
 | `reports.size` | `1Gi` | Verification-report PVC request |
-| `worker.image` | `recoverylab:0.6.0` | Exporter image |
+| `worker.image` | `recoverylab:1.0.0` | Exporter image |
 | `prometheus.image` | `prom/prometheus:v3.17.0` | Metrics collector |
 | `grafana.enabled` | `true` | Optional dashboard; disable for smaller labs |
 | `grafana.image` | `grafana/grafana:13.4.1` | Dashboard runtime |

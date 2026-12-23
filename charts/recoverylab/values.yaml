@@ -5,7 +5,7 @@ storage:
 reports:
   size: 1Gi
 worker:
-  image: recoverylab:0.6.0
+  image: recoverylab:1.0.0
 prometheus:
   image: prom/prometheus:v3.17.0
 grafana:

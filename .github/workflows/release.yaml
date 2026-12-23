@@ -1,0 +1,58 @@
+name: Package tagged RecoveryLab release
+on:
+  push:
+    tags:
+      - 'v*'
+permissions:
+  contents: read
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+jobs:
+  package:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+      actions: read
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Require matching version and successful main-branch CI
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          version=$(python -m recoverylab --version)
+          test "$GITHUB_REF_NAME" = "v$version"
+          [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          result=$(gh run list --workflow ci.yaml --branch main --commit "$GITHUB_SHA" --event push --limit 1 --json conclusion --jq '.[0].conclusion')
+          test "$result" = success
+      - name: Check Python and chart consistency
+        run: |
+          python -m unittest discover -s tests -v
+          python lab/sync_helm_chart.py --check
+      - uses: azure/setup-helm@v5.0.1
+        with:
+          version: v3.21.4
+      - name: Build release distributions
+        run: |
+          python -m pip install build
+          python -m build
+          helm lint charts/recoverylab --namespace recoverylab --kube-version 1.33.1 --strict
+          helm package charts/recoverylab --destination dist
+          python -m venv /tmp/recoverylab-release
+          /tmp/recoverylab-release/bin/pip install dist/*.whl
+          cd /tmp
+          test "$(/tmp/recoverylab-release/bin/recoverylab --version)" = "${GITHUB_REF_NAME#v}"
+      - name: Generate checksums and publish release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cd dist
+          sha256sum *.whl *.tar.gz *.tgz > SHA256SUMS
+          gh release create "$GITHUB_REF_NAME" *.whl *.tar.gz *.tgz SHA256SUMS \
+            --verify-tag --title "RecoveryLab $GITHUB_REF_NAME" \
+            --notes-file ../CHANGELOG.md

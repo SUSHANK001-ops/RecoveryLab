@@ -20,8 +20,8 @@ kind get clusters
 kind create cluster --name recoverylab --wait 180s
 kubectl --context kind-recoverylab get nodes
 python -m pip install ".[s3]"
-docker build --provenance=false --sbom=false -f Dockerfile.k8s -t recoverylab:0.6.0 .
-kind load docker-image recoverylab:0.6.0 --name recoverylab
+docker build --provenance=false --sbom=false -f Dockerfile.k8s -t recoverylab:1.0.0 .
+kind load docker-image recoverylab:1.0.0 --name recoverylab
 docker exec recoverylab-control-plane crictl pull docker.io/rustfs/rustfs:1.0.7
 docker exec recoverylab-control-plane crictl pull docker.io/library/postgres:17-bookworm
 ```

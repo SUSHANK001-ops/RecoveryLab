@@ -4,7 +4,7 @@
 
 RecoveryLab is an open-source infrastructure automation project, starting with PostgreSQL and a local Docker Compose lab. A successful backup is not proof of a successful recovery.
 
-> v0.6.0 — local demonstration only. Not production-ready; use only disposable lab data and trusted archives.
+> v1.0.0 — local demonstration only. Not production-ready; use only disposable lab data and trusted archives.
 
 ## What RecoveryLab does
 
@@ -87,7 +87,7 @@ Follow the [benchmarking guide](docs/benchmarking.md) to execute repeated recove
 
 ### Optional Helm packaging
 
-The [Helm chart and guide](docs/helm.md) package the v0.6.0 lab with configurable images, PVC sizes and optional Grafana. Use a fresh disposable namespace/cluster; do not install over the existing manual deployment. Chart version 0.1.0 is the first packaging milestone toward the Python v1.0 release.
+The [Helm chart and guide](docs/helm.md) package the v1.0.0 lab with configurable images, PVC sizes and optional Grafana. Use a fresh disposable namespace/cluster; do not install over the existing manual deployment. The chart and Python worker share version 1.0.0. See the [release notes](CHANGELOG.md) for validation evidence and release packaging.
 
 ### Run tests
 
@@ -110,7 +110,7 @@ This stops the containers; the named source volume is retained. Only when you wa
 
 ## Verified local results
 
-See [v0.1 verification evidence](docs/verification-v0.1.md), [v0.2 verification evidence](docs/verification-v0.2.md), [v0.3.1 storage verification](docs/verification-v0.3.md), [v0.4 Kubernetes verification](docs/verification-v0.4.md), [v0.5 monitoring verification](docs/verification-v0.5.md), and [v0.6 live benchmark verification](docs/verification-v0.6.md) for the actual Windows lab runs, test results and measurement limitations.
+See [v0.1 verification evidence](docs/verification-v0.1.md), [v0.2 verification evidence](docs/verification-v0.2.md), [v0.3.1 storage verification](docs/verification-v0.3.md), [v0.4 Kubernetes verification](docs/verification-v0.4.md), [v0.5 monitoring verification](docs/verification-v0.5.md), [v0.6 live benchmark verification](docs/verification-v0.6.md), and [Helm packaging verification](docs/verification-v1.0.md) for the actual Windows lab runs, test results and measurement limitations.
 
 ## Outputs and terminology
 
@@ -131,7 +131,7 @@ See [architecture and design limits](docs/design.md) for the format and future G
 | v0.4 | Isolated Kubernetes recovery Jobs |
 | v0.5 | Prometheus metrics, dashboards and alerts |
 | v0.6 | Reliability benchmarks and fault injection in lab |
-| v1.0 | Helm packaging (chart 0.1.0), release verification and documentation |
+| v1.0 | Python lab milestone, Helm packaging and tagged release workflow |
 | v2.0 | Go implementation with shared contract and parity tests |
 
 ## Limitations
