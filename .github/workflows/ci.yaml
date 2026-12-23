@@ -88,8 +88,8 @@ jobs:
       - name: Build and preload the recovery worker
         run: |
           # Keep the disposable CI image single-platform without an attestation index.
-          docker build --platform linux/amd64 --provenance=false --sbom=false -f Dockerfile.k8s -t recoverylab:0.5.0 .
-          kind load docker-image recoverylab:0.5.0 --name recoverylab
+          docker build --platform linux/amd64 --provenance=false --sbom=false -f Dockerfile.k8s -t recoverylab:0.6.0 .
+          kind load docker-image recoverylab:0.6.0 --name recoverylab
           # Pull registry images directly into the node rather than importing
           # multi-platform image indexes from the host Docker store.
           docker exec recoverylab-control-plane crictl pull docker.io/rustfs/rustfs:1.0.7
@@ -122,6 +122,7 @@ jobs:
           python -m recoverylab storage-init
           backup_dir=$(python -m recoverylab backup --policy examples/policy.json | python -c 'import sys,json;print(json.load(sys.stdin)["backup_dir"])')
           id=$(basename "$backup_dir")
+          printf "%s" "$id" > /tmp/recoverylab-backup-id
           python -m recoverylab upload "$backup_dir"
           python -m recoverylab kubernetes-job "$id" --name recoverylab-ci --persist-reports | kubectl --context kind-recoverylab create -f -
           kubectl --context kind-recoverylab -n recoverylab wait --for=condition=complete job/recoverylab-ci --timeout=660s
@@ -155,6 +156,25 @@ jobs:
           assert r["restore_seconds"] is None and r["verification_seconds"] is None
           PY
           python lab/check_observability.py failed
+      - name: Execute sequential benchmark and isolated fault drills
+        run: |
+          id=$(cat /tmp/recoverylab-backup-id)
+          python -m recoverylab kubernetes-benchmark "$id" --runs 2 --fault-drills --output-dir /tmp/recoverylab-benchmarks > /tmp/recoverylab-benchmark.json
+          python - <<'PY'
+          import json
+          with open("/tmp/recoverylab-benchmark.json") as f:
+              result = json.load(f)
+          assert result["status"] == "passed"
+          assert result["summary"]["baseline_verified"] == 2
+          assert result["summary"]["faults_detected"] == 4
+          assert result["summary"]["final_recovery_passed"] is True
+          assert len(result["scenarios"]) == 7
+          print(json.dumps(result, indent=2))
+          PY
+          kubectl --context kind-recoverylab -n recoverylab port-forward svc/recoverylab-prometheus 19090:9090 >/tmp/recoverylab-prometheus-forward.log 2>&1 &
+          prom=$!
+          trap 'kill "$prom" 2>/dev/null || true' EXIT
+          python lab/check_observability.py resolved
       - name: Diagnose failed lab
         if: failure()
         run: |
@@ -167,5 +187,6 @@ jobs:
           kubectl --context kind-recoverylab -n recoverylab logs deployment/recoverylab-exporter --tail=100 || true
           kubectl --context kind-recoverylab -n recoverylab logs deployment/recoverylab-prometheus --tail=100 || true
           kubectl --context kind-recoverylab -n recoverylab logs deployment/recoverylab-grafana --tail=100 || true
+          cat /tmp/recoverylab-benchmark.json || true
       - run: docker compose down --volumes
         if: always()

@@ -4,7 +4,7 @@
 
 RecoveryLab is an open-source infrastructure automation project, starting with PostgreSQL and a local Docker Compose lab. A successful backup is not proof of a successful recovery.
 
-> v0.5.0 — local demonstration only. Not production-ready; use only disposable lab data and trusted archives.
+> v0.6.0 — local demonstration only. Not production-ready; use only disposable lab data and trusted archives.
 
 ## What RecoveryLab does
 
@@ -16,6 +16,7 @@ RecoveryLab is an open-source infrastructure automation project, starting with P
 - Publishes, lists and retrieves backups in S3-compatible object storage, with archive integrity validation before recovery.
 - Generates disposable Kubernetes recovery Jobs with a pod-local PostgreSQL sidecar and in-cluster S3 storage.
 - Retains optional Kubernetes verification reports and exposes Prometheus metrics, Grafana dashboards and lab alert rules.
+- Runs sequential Kubernetes recovery benchmarks and isolated fault drills with measured outcomes.
 - Emits machine-readable JSON reports, fails with a non-zero exit code, and attempts cleanup even when recovery fails.
 
 The default local workflow needs no cloud account, exposed database ports or extra Python packages. S3-compatible storage is optional.
@@ -80,6 +81,10 @@ Follow the [kind deployment and recovery guide](docs/kubernetes.md) to run the v
 
 Follow the [monitoring guide](docs/monitoring.md) to persist Kubernetes Job reports, scrape metrics with Prometheus, view the provisioned Grafana dashboard, and test a failed-recovery alert. The local CLI also supports `metrics` and `serve-metrics` for an existing report directory.
 
+### Optional reliability benchmark and fault drills (v0.6)
+
+Follow the [benchmarking guide](docs/benchmarking.md) to execute repeated recoveries, measure Job completion and validate controlled faults on disposable downloads without changing the published backup.
+
 ### Run tests
 
 ```powershell
@@ -89,7 +94,7 @@ python -m unittest discover -s tests -v
 Remove-Item Env:RECOVERYLAB_INTEGRATION
 ```
 
-On a bash shell use `RECOVERYLAB_INTEGRATION=1 python -m unittest discover -s tests -v` instead of setting the PowerShell environment variable. The two integration tests require both lab services to be running; they cover a successful restore, same-size archive corruption, configurable policy checks and minimum-row rejection. An additional optional storage integration test exercises the full S3-compatible upload, catalog, download and actual PostgreSQL restore; see the [storage guide](docs/storage.md) for its environment. The remaining tests exercise the engine, policy parser, object-store adapter Kubernetes Job generator, and report metrics exporter. CI also includes a kind job for live cluster verification and monitoring assertions.
+On a bash shell use `RECOVERYLAB_INTEGRATION=1 python -m unittest discover -s tests -v` instead of setting the PowerShell environment variable. The two integration tests require both lab services to be running; they cover a successful restore, same-size archive corruption, configurable policy checks and minimum-row rejection. An additional optional storage integration test exercises the full S3-compatible upload, catalog, download and actual PostgreSQL restore; see the [storage guide](docs/storage.md) for its environment. The remaining tests exercise the engine, policy parser, object-store adapter Kubernetes Job generator, report metrics exporter, private fault fixtures and benchmark orchestration. CI also includes a kind job for live cluster verification, monitoring assertions and mixed recovery experiments.
 
 ### Stop the lab
 

@@ -11,3 +11,4 @@ downloads
 *.egg-info
 build
 dist
+benchmarks

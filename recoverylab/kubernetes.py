@@ -5,10 +5,11 @@ import re
 import uuid
 
 from .postgres import LabError
+from .faults import LAB_FAULTS
 
 NAMESPACE = "recoverylab"
 SECRET = "recoverylab-lab"
-IMAGE = "recoverylab:0.5.0"
+IMAGE = "recoverylab:0.6.0"
 BACKUP_ID = re.compile(r"[0-9a-f]{32}")
 DNS_LABEL = re.compile(r"[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?")
 
@@ -33,7 +34,9 @@ def _security(*, readonly: bool = False) -> dict:
     }
 
 
-def make_job(backup_id: str, name: str | None = None, image: str = IMAGE, *, persist_reports: bool = False) -> dict:
+def make_job(backup_id: str, name: str | None = None, image: str = IMAGE, *, persist_reports: bool = False, lab_fault: str | None = None) -> dict:
+    if lab_fault is not None and lab_fault not in LAB_FAULTS:
+        raise LabError("Unknown lab fault.")
     if not BACKUP_ID.fullmatch(backup_id):
         raise LabError("Backup ID must contain exactly 32 lowercase hexadecimal characters.")
     name = name or f"recoverylab-{backup_id[:10]}-{uuid.uuid4().hex[:8]}"
@@ -91,6 +94,8 @@ def make_job(backup_id: str, name: str | None = None, image: str = IMAGE, *, per
         verifier["args"][-1] = "/reports"
         verifier["volumeMounts"].append({"name": "reports", "mountPath": "/reports"})
         volumes.append({"name": "reports", "persistentVolumeClaim": {"claimName": "recoverylab-reports"}})
+    if lab_fault is not None:
+        verifier["args"].extend(["--lab-fault", lab_fault])
     return {
         "apiVersion": "batch/v1",
         "kind": "Job",

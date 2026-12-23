@@ -8,6 +8,8 @@
 - `storage.py`: optional S3-compatible publication, catalog and integrity-checked downloads.
 - `kubernetes.py`: generation of a disposable recovery Job, optionally persisting reports.
 - `metrics.py`: bounded, read-only report parsing and low-cardinality Prometheus gauge exposition.
+- `faults.py`: isolated, explicit faults on verified temporary S3 downloads.
+- `benchmark.py`: local kind context checks, sequential Job orchestration, expected-stage assertions and summary statistics.
 - `__main__.py`: argument parsing, output and exit codes.
 - `tests/`: unit tests with an injected fake adapter and opt-in real PostgreSQL integration tests.
 

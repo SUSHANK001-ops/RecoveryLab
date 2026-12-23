@@ -168,7 +168,7 @@ def _read_manifest(backup_dir: Path) -> tuple[dict, Fingerprint | dict[str, Fing
     return parse_manifest(data)
 
 
-def verify(adapter: PostgresAdapter, backup_dir: Path, reports_dir: Path) -> tuple[dict, Path]:
+def verify(adapter: PostgresAdapter, backup_dir: Path, reports_dir: Path, *, lab_fault: str | None = None) -> tuple[dict, Path]:
     """Verify an existing backup without writing to or reading the source."""
     run_id = uuid.uuid4().hex
     report_path = reports_dir / f"{run_id}.json"
@@ -188,6 +188,8 @@ def verify(adapter: PostgresAdapter, backup_dir: Path, reports_dir: Path) -> tup
         "error": None,
         "cleanup_error": None,
     }
+    if lab_fault is not None:
+        report["lab_fault"] = lab_fault
     database = f"recoverylab_{run_id}"
     stage = "manifest"
     attempted_create = False

@@ -62,6 +62,20 @@ def failure():
     assert metric('ALERTS{alertname="RecoveryLabLatestRunFailed",alertstate="firing"}') == 1
 
 
+def resolved():
+    # First integration success + two baseline runs + final recovery check.
+    assert metric('recoverylab_report_count{status="passed"}') == 4
+    # First missing-backup Job + all four fault drills.
+    assert metric('recoverylab_report_count{status="failed"}') == 5
+    assert metric("recoverylab_last_run_success") == 1
+    assert metric("recoverylab_last_data_integrity_success") == 1
+    assert metric("recoverylab_invalid_report_count") == 0
+    body = get_json(PROMETHEUS + "/api/v1/query?" + urlencode({
+        "query": 'ALERTS{alertname="RecoveryLabLatestRunFailed",alertstate=~"pending|firing"}'
+    }))
+    assert body["status"] == "success" and not body["data"]["result"]
+
+
 def grafana():
     auth = base64.b64encode(b"admin:recoverylab-grafana-local-demo-only").decode("ascii")
     headers = {"Authorization": "Basic " + auth}
@@ -98,5 +112,8 @@ if __name__ == "__main__":
     elif sys.argv[1:] == ["failed"]:
         eventually(failure)
         print("Failed-recovery metrics and firing alert passed.")
+    elif sys.argv[1:] == ["resolved"]:
+        eventually(resolved)
+        print("Benchmark reports retained and failed-recovery alert resolved.")
     else:
-        raise SystemExit("Specify passed or failed.")
+        raise SystemExit("Specify passed, failed or resolved.")

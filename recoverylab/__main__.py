@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import sys
 import tempfile
 import uuid
@@ -14,6 +15,8 @@ from .policy import load_policy
 from .postgres import ComposePostgres, LocalRecoveryPostgres, LabError
 from .kubernetes import IMAGE, BACKUP_ID, make_job
 from .metrics import make_server, render_metrics
+from .faults import LAB_FAULTS, inject_download_fault
+from .benchmark import run_benchmark
 from .storage import S3Store
 
 
@@ -43,11 +46,19 @@ def main() -> int:
     command = commands.add_parser("verify-s3", help="Download and verify an object-storage backup")
     command.add_argument("backup_id")
     command.add_argument("--reports-dir", type=Path, default=Path("reports"))
+    command.add_argument("--lab-fault", choices=LAB_FAULTS, help="Inject a fault into the private lab download only")
     command = commands.add_parser("kubernetes-job", help="Generate a disposable recovery Job manifest")
     command.add_argument("backup_id")
     command.add_argument("--name")
     command.add_argument("--image", default=IMAGE)
     command.add_argument("--persist-reports", action="store_true", help="Write reports to the monitoring PVC")
+    command.add_argument("--lab-fault", choices=LAB_FAULTS)
+    command = commands.add_parser("kubernetes-benchmark", help="Run sequential recovery benchmarks in the local kind lab")
+    command.add_argument("backup_id")
+    command.add_argument("--runs", type=int, default=5, help="Number of baseline runs (1-20)")
+    command.add_argument("--fault-drills", action="store_true", help="Run four failure drills and a final recovery")
+    command.add_argument("--job-timeout", type=int, default=660)
+    command.add_argument("--output-dir", type=Path, default=Path("benchmarks"))
     command = commands.add_parser("metrics", help="Render Prometheus metrics from local reports")
     command.add_argument("--reports-dir", type=Path, default=Path("reports"))
     command = commands.add_parser("serve-metrics", help="Serve Prometheus metrics over HTTP")
@@ -64,8 +75,13 @@ def main() -> int:
     try:
         if args.command == "kubernetes-job":
             print(json.dumps(make_job(args.backup_id, args.name, args.image,
-                                     persist_reports=args.persist_reports), indent=2))
+                                     persist_reports=args.persist_reports, lab_fault=args.lab_fault), indent=2))
             return 0
+        if args.command == "kubernetes-benchmark":
+            summary, path = run_benchmark(args.backup_id, args.runs, args.fault_drills,
+                                          args.output_dir, args.job_timeout)
+            print(json.dumps({"benchmark_path": str(path), **summary}, indent=2))
+            return 0 if summary["status"] == "passed" else 1
         if args.command == "metrics":
             print(render_metrics(args.reports_dir), end="")
             return 0
@@ -83,6 +99,15 @@ def main() -> int:
             with tempfile.TemporaryDirectory(prefix="recoverylab-s3-") as temporary:
                 try:
                     store = S3Store.from_env()
+                    # Fault drills are restricted to the local lab. The object
+                    # store is read-only on this path; only a private download
+                    # can be modified after its digest has been checked.
+                    internal_lab = (
+                        os.getenv("RECOVERYLAB_K8S_LAB_HTTP") == "1"
+                        and os.getenv("RECOVERYLAB_S3_ENDPOINT") == "http://rustfs.recoverylab.svc.cluster.local:9000"
+                    )
+                    if args.lab_fault and not (store.local or internal_lab):
+                        raise LabError("Fault drills require the local RecoveryLab object store.")
                     directory = store.download(args.backup_id, Path(temporary))
                 except (LabError, OSError) as exc:
                     run_id = uuid.uuid4().hex
@@ -96,9 +121,13 @@ def main() -> int:
                         "expected_fingerprint": None, "actual_fingerprint": None,
                         "failure_stage": "storage_download", "error": str(exc), "cleanup_error": None,
                     }
+                    if args.lab_fault:
+                        report["lab_fault"] = args.lab_fault
                     write_json(path, report)
                 else:
-                    report, path = verify(adapter, directory, args.reports_dir)
+                    if args.lab_fault:
+                        inject_download_fault(directory, Path(temporary), args.lab_fault)
+                    report, path = verify(adapter, directory, args.reports_dir, lab_fault=args.lab_fault)
             print(json.dumps({"report_path": str(path), "storage": "s3", **report}, indent=2))
             return 0 if report["status"] == "passed" else 1
         if args.command in {"storage-init", "upload", "catalog", "download"}:
