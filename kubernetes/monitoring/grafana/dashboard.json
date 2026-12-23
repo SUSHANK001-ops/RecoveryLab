@@ -73,7 +73,8 @@
                 "value": 1
               }
             ]
-          }
+          },
+          "noValue": "Not available"
         },
         "overrides": []
       },
@@ -121,7 +122,20 @@
       "fieldConfig": {
         "defaults": {
           "unit": "none",
-          "decimals": 0
+          "decimals": 0,
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "gray",
+                "value": null
+              },
+              {
+                "color": "green",
+                "value": 1
+              }
+            ]
+          }
         },
         "overrides": []
       },
@@ -169,7 +183,20 @@
       "fieldConfig": {
         "defaults": {
           "unit": "none",
-          "decimals": 0
+          "decimals": 0,
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              },
+              {
+                "color": "red",
+                "value": 1
+              }
+            ]
+          }
         },
         "overrides": []
       },
@@ -217,7 +244,20 @@
       "fieldConfig": {
         "defaults": {
           "unit": "none",
-          "decimals": 0
+          "decimals": 0,
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              },
+              {
+                "color": "orange",
+                "value": 1
+              }
+            ]
+          }
         },
         "overrides": []
       },
@@ -293,7 +333,8 @@
                 "value": 1
               }
             ]
-          }
+          },
+          "noValue": "Not available"
         },
         "overrides": []
       },
@@ -309,7 +350,8 @@
         "graphMode": "none",
         "textMode": "auto",
         "justifyMode": "auto"
-      }
+      },
+      "description": "No sample means this stage was not attempted in the latest completed report."
     },
     {
       "id": 6,
@@ -369,7 +411,8 @@
                 "value": 1
               }
             ]
-          }
+          },
+          "noValue": "Not available"
         },
         "overrides": []
       },
@@ -385,7 +428,8 @@
         "graphMode": "none",
         "textMode": "auto",
         "justifyMode": "auto"
-      }
+      },
+      "description": "No sample means this stage was not attempted in the latest completed report."
     },
     {
       "id": 7,
@@ -445,7 +489,8 @@
                 "value": 1
               }
             ]
-          }
+          },
+          "noValue": "Not available"
         },
         "overrides": []
       },
@@ -461,7 +506,8 @@
         "graphMode": "none",
         "textMode": "auto",
         "justifyMode": "auto"
-      }
+      },
+      "description": "No sample means this stage was not attempted in the latest completed report."
     },
     {
       "id": 8,
@@ -544,7 +590,38 @@
           "unit": "short",
           "min": 0
         },
-        "overrides": []
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "passed"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "green"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "failed"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "red"
+                }
+              }
+            ]
+          }
+        ]
       },
       "options": {
         "legend": {
@@ -586,7 +663,21 @@
       "fieldConfig": {
         "defaults": {
           "unit": "s",
-          "decimals": 3
+          "decimals": 1,
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              },
+              {
+                "color": "orange",
+                "value": 86400
+              }
+            ]
+          },
+          "noValue": "Not available"
         },
         "overrides": []
       },
@@ -602,7 +693,8 @@
         "graphMode": "none",
         "textMode": "auto",
         "justifyMode": "auto"
-      }
+      },
+      "description": "Elapsed time since the latest successful retained report. Warning at 24 hours, matching the stale-success alert."
     },
     {
       "id": 11,
@@ -662,7 +754,8 @@
                 "value": 1
               }
             ]
-          }
+          },
+          "noValue": "Not available"
         },
         "overrides": []
       },
