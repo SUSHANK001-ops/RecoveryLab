@@ -71,7 +71,7 @@ The standalone server binds to loopback by default; its endpoint is http://127.0
 
 ## 4. Optional provisioned Grafana dashboard
 
-The full Grafana image is deliberately used because it includes bundled datasource plugins; slim variants omit them. The initial image pull may take longer. It is independent of report collection, so you can first validate Prometheus alone.
+The full Grafana image is deliberately used because it includes bundled datasource plugins; slim variants omit them. The initial image pull may take longer. Grafana uses a bounded 2 GiB temporary data volume and disables automatic installation or updating of suggested plugins. It uses Recreate during updates to avoid duplicate Grafana Pods competing for resources on a small single-node cluster. This means temporary dashboard downtime during a rollout; the separate report PVC and Prometheus remain intact. It is independent of report collection, so you can first validate Prometheus alone.
 
 ```powershell
 kubectl --context kind-recoverylab -n recoverylab create secret generic recoverylab-grafana --from-literal=admin-password=recoverylab-grafana-local-demo-only --dry-run=client -o yaml | kubectl --context kind-recoverylab apply -f -
@@ -85,7 +85,7 @@ In another terminal, keep the port-forward running:
 kubectl --context kind-recoverylab -n recoverylab port-forward svc/recoverylab-grafana 13000:3000
 ```
 
-Open http://127.0.0.1:13000, log in with user `admin` and the disposable password set above, then open **Dashboards > RecoveryLab > RecoveryLab — Recovery Reliability**. The datasource and dashboard are automatically provisioned; do not expose these local services publicly. If panels display No data with warning icons but direct Prometheus queries succeed, verify that the Deployment uses the full Grafana image and that the provisioned datasource health check succeeds.
+Open http://127.0.0.1:13000, log in with user `admin` and the disposable password set above, then open **Dashboards > RecoveryLab > RecoveryLab — Recovery Reliability**. The datasource and dashboard are automatically provisioned; do not expose these local services publicly. If Grafana Pods show Evicted, inspect Kubernetes events and node disk capacity; a previous 512 MiB temporary volume limit caused eviction in the Windows lab. If panels display No data with warning icons but direct Prometheus queries succeed, verify that the Deployment uses the full Grafana image and that the provisioned datasource health check succeeds.
 
 ## 5. Validate a failure alert
 
