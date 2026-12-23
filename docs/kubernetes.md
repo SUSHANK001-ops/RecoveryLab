@@ -17,14 +17,16 @@ Install Docker Desktop, kind, kubectl and Python 3.11+ first. From the repositor
 ```powershell
 kind get clusters
 # Only if the recoverylab cluster does not exist:
-kind create cluster --name recoverylab --image kindest/node:v1.33.1
+kind create cluster --name recoverylab --wait 180s
 kubectl --context kind-recoverylab get nodes
 python -m pip install ".[s3]"
 docker build -f Dockerfile.k8s -t recoverylab:0.4.0 .
-docker pull postgres:17-bookworm
-docker pull rustfs/rustfs:1.0.7
-kind load docker-image recoverylab:0.4.0 postgres:17-bookworm rustfs/rustfs:1.0.7 --name recoverylab
+kind load docker-image recoverylab:0.4.0 --name recoverylab
+docker exec recoverylab-control-plane crictl pull docker.io/rustfs/rustfs:1.0.7
+docker exec recoverylab-control-plane crictl pull docker.io/library/postgres:17-bookworm
 ```
+
+Use a recent kind release whose default Kubernetes version is at least 1.33, and a kubectl client within one minor version of the server. Registry images are pulled directly into the node: importing multi-platform images from Docker can fail with a missing content digest. These pulls may take several minutes and do not show a progress bar.
 
 ## 2. Deploy lab storage
 
@@ -34,7 +36,7 @@ The literal credentials below are intentionally disposable demo credentials. Nev
 kubectl --context kind-recoverylab apply -f kubernetes/namespace.yaml
 kubectl --context kind-recoverylab -n recoverylab create secret generic recoverylab-lab --from-literal=storage-access=recoverylab --from-literal=storage-secret=recoverylab-local-demo-only --from-literal=postgres-password=recoverylab-pg-local-demo-only --dry-run=client -o yaml | kubectl --context kind-recoverylab apply -f -
 kubectl --context kind-recoverylab apply -f kubernetes/storage.yaml -f kubernetes/recovery-networkpolicy.yaml
-kubectl --context kind-recoverylab -n recoverylab rollout status deployment/rustfs --timeout=240s
+kubectl --context kind-recoverylab -n recoverylab rollout status deployment/rustfs --timeout=600s
 ```
 
 Open a separate PowerShell window and keep this port-forward running:
