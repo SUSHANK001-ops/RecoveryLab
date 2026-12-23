@@ -1,4 +1,4 @@
-# Run a disposable recovery Job on kind (v0.4)
+# Run a disposable recovery Job on kind (v0.4+)
 
 This is a **local, non-production lab** for trusted demo backups, with Kubernetes 1.33 or newer (native sidecar support). It uses the existing Python verifier and archive format. Use a dedicated kind cluster, not an existing EKS or production cluster.
 
@@ -20,8 +20,8 @@ kind get clusters
 kind create cluster --name recoverylab --wait 180s
 kubectl --context kind-recoverylab get nodes
 python -m pip install ".[s3]"
-docker build -f Dockerfile.k8s -t recoverylab:0.4.0 .
-kind load docker-image recoverylab:0.4.0 --name recoverylab
+docker build --provenance=false --sbom=false -f Dockerfile.k8s -t recoverylab:0.5.0 .
+kind load docker-image recoverylab:0.5.0 --name recoverylab
 docker exec recoverylab-control-plane crictl pull docker.io/rustfs/rustfs:1.0.7
 docker exec recoverylab-control-plane crictl pull docker.io/library/postgres:17-bookworm
 ```
@@ -89,7 +89,7 @@ New-Item -ItemType Directory -Force reports | Out-Null
 kubectl --context kind-recoverylab -n recoverylab logs job/recoverylab-demo -c verifier | Out-File -Encoding utf8 reports/kubernetes-demo.json
 ```
 
-The report's verification time does not include downloading the S3 object, Pod scheduling or starting PostgreSQL. The temporary report in the container and the recovered database are not retained permanently.
+The report's verification time does not include downloading the S3 object, Pod scheduling or starting PostgreSQL. By default the temporary report in the container and recovered database are not retained permanently. For opt-in persistent reports and observability in v0.5, see the [monitoring guide](monitoring.md).
 
 ## Troubleshooting and cleanup
 
@@ -106,6 +106,6 @@ Stop the port-forward with Ctrl+C. Delete a completed Job if desired using `kube
 
 Same-pod loopback is used exclusively for PostgreSQL; the local-recovery adapter ignores ambient PostgreSQL connection settings and rejects source operations. The sidecar uses disposable credentials and ephemeral storage. The worker is non-root, has a read-only root filesystem and no service account token. The S3 endpoint is plaintext only for this exact internal lab service and only with explicit opt-in; other non-loopback endpoints require HTTPS. Do not reuse demo credentials or enable this lab exception outside a disposable cluster.
 
-A NetworkPolicy expresses the intended verifier egress restriction, but default kind networking does not guarantee enforcement. This lab is not a production security boundary. Production use requires trusted authenticated backups, TLS, scoped credentials, an enforcing CNI, stronger isolation, resource sizing, persistent report storage, monitoring, and operational review. Live integration is covered by the kind CI workflow; results depend on actually running the workflow.
+A NetworkPolicy expresses the intended verifier egress restriction, but default kind networking does not guarantee enforcement. This lab is not a production security boundary. Production use requires trusted authenticated backups, TLS, scoped credentials, an enforcing CNI, stronger isolation, resource sizing, production-grade report retention, monitoring, and operational review. Live integration is covered by the kind CI workflow; results depend on actually running the workflow.
 
 References: [Kubernetes native sidecars](https://kubernetes.io/docs/concepts/workloads/pods/sidecar-containers/), [kind image loading](https://kind.sigs.k8s.io/docs/user/quick-start/).

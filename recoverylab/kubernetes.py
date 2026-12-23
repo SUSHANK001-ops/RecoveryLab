@@ -8,7 +8,7 @@ from .postgres import LabError
 
 NAMESPACE = "recoverylab"
 SECRET = "recoverylab-lab"
-IMAGE = "recoverylab:0.4.0"
+IMAGE = "recoverylab:0.5.0"
 BACKUP_ID = re.compile(r"[0-9a-f]{32}")
 DNS_LABEL = re.compile(r"[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?")
 
@@ -33,7 +33,7 @@ def _security(*, readonly: bool = False) -> dict:
     }
 
 
-def make_job(backup_id: str, name: str | None = None, image: str = IMAGE) -> dict:
+def make_job(backup_id: str, name: str | None = None, image: str = IMAGE, *, persist_reports: bool = False) -> dict:
     if not BACKUP_ID.fullmatch(backup_id):
         raise LabError("Backup ID must contain exactly 32 lowercase hexadecimal characters.")
     name = name or f"recoverylab-{backup_id[:10]}-{uuid.uuid4().hex[:8]}"
@@ -82,6 +82,15 @@ def make_job(backup_id: str, name: str | None = None, image: str = IMAGE) -> dic
                       "limits": {"cpu": "1", "memory": "512Mi"}},
         "volumeMounts": [{"name": "worker-tmp", "mountPath": "/tmp"}],
     }
+    volumes = [
+        {"name": "postgres-data", "emptyDir": {"sizeLimit": "1Gi"}},
+        {"name": "postgres-socket", "emptyDir": {}},
+        {"name": "worker-tmp", "emptyDir": {"sizeLimit": "1Gi"}},
+    ]
+    if persist_reports:
+        verifier["args"][-1] = "/reports"
+        verifier["volumeMounts"].append({"name": "reports", "mountPath": "/reports"})
+        volumes.append({"name": "reports", "persistentVolumeClaim": {"claimName": "recoverylab-reports"}})
     return {
         "apiVersion": "batch/v1",
         "kind": "Job",
@@ -97,11 +106,7 @@ def make_job(backup_id: str, name: str | None = None, image: str = IMAGE) -> dic
                                         "seccompProfile": {"type": "RuntimeDefault"}},
                     "initContainers": [sidecar],
                     "containers": [verifier],
-                    "volumes": [
-                        {"name": "postgres-data", "emptyDir": {"sizeLimit": "1Gi"}},
-                        {"name": "postgres-socket", "emptyDir": {}},
-                        {"name": "worker-tmp", "emptyDir": {"sizeLimit": "1Gi"}},
-                    ],
+                    "volumes": volumes,
                 },
             },
         },

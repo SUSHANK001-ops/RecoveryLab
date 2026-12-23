@@ -1,15 +1,17 @@
-# Design notes: v0.3
+# Design notes
 
 ## Separation of responsibilities
 
-- `postgres.py`: implementation of PostgreSQL tool operations using Docker Compose.
+- `postgres.py`: PostgreSQL tool operations using Docker Compose or a recovery-only local adapter for the Job's sidecar.
 - `policy.py`: declarative policy parser and deterministic SELECT/COPY query construction.
 - `engine.py`: orchestration and serialization; accepts a PostgreSQL adapter protocol.
 - `storage.py`: optional S3-compatible publication, catalog and integrity-checked downloads.
+- `kubernetes.py`: generation of a disposable recovery Job, optionally persisting reports.
+- `metrics.py`: bounded, read-only report parsing and low-cardinality Prometheus gauge exposition.
 - `__main__.py`: argument parsing, output and exit codes.
 - `tests/`: unit tests with an injected fake adapter and opt-in real PostgreSQL integration tests.
 
-A fresh recovery database receives a randomly generated name. Restore uses no owner or ACL restoration, no cleanup of existing objects, and aborts on errors. Source operations are limited to fingerprinting and backup. The demo runs both containers without external networking.
+A fresh recovery database receives a randomly generated name. Restore uses no owner or ACL restoration, no cleanup of existing objects, and aborts on errors. Source operations are limited to fingerprinting and backup. The Compose demo runs both database containers without external networking. Kubernetes uses a pod-local recovery database, separately deployed RustFS storage and an optional reports PVC.
 
 ## Contracts for a future Go implementation
 

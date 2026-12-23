@@ -5,13 +5,15 @@ import argparse
 import json
 import sys
 import tempfile
+import uuid
 from pathlib import Path
 
 from . import __version__
-from .engine import backup, verify
+from .engine import backup, verify, utc_now, write_json
 from .policy import load_policy
 from .postgres import ComposePostgres, LocalRecoveryPostgres, LabError
-from .kubernetes import IMAGE, make_job
+from .kubernetes import IMAGE, BACKUP_ID, make_job
+from .metrics import make_server, render_metrics
 from .storage import S3Store
 
 
@@ -45,6 +47,13 @@ def main() -> int:
     command.add_argument("backup_id")
     command.add_argument("--name")
     command.add_argument("--image", default=IMAGE)
+    command.add_argument("--persist-reports", action="store_true", help="Write reports to the monitoring PVC")
+    command = commands.add_parser("metrics", help="Render Prometheus metrics from local reports")
+    command.add_argument("--reports-dir", type=Path, default=Path("reports"))
+    command = commands.add_parser("serve-metrics", help="Serve Prometheus metrics over HTTP")
+    command.add_argument("--reports-dir", type=Path, default=Path("reports"))
+    command.add_argument("--listen", default="127.0.0.1", choices=["127.0.0.1", "0.0.0.0"])
+    command.add_argument("--port", type=int, default=8080)
     args = parser.parse_args()
     if args.timeout <= 0:
         parser.error("--timeout must be positive")
@@ -54,9 +63,45 @@ def main() -> int:
                else ComposePostgres(args.compose_file, args.timeout))
     try:
         if args.command == "kubernetes-job":
-            print(json.dumps(make_job(args.backup_id, args.name, args.image), indent=2))
+            print(json.dumps(make_job(args.backup_id, args.name, args.image,
+                                     persist_reports=args.persist_reports), indent=2))
             return 0
-        if args.command in {"storage-init", "upload", "catalog", "download", "verify-s3"}:
+        if args.command == "metrics":
+            print(render_metrics(args.reports_dir), end="")
+            return 0
+        if args.command == "serve-metrics":
+            if not 1 <= args.port <= 65535:
+                parser.error("--port must be between 1 and 65535")
+            with make_server(args.reports_dir, args.listen, args.port) as server:
+                try:
+                    server.serve_forever()
+                except KeyboardInterrupt:
+                    pass
+            return 0
+        if args.command == "verify-s3":
+            started_at = utc_now()
+            with tempfile.TemporaryDirectory(prefix="recoverylab-s3-") as temporary:
+                try:
+                    store = S3Store.from_env()
+                    directory = store.download(args.backup_id, Path(temporary))
+                except (LabError, OSError) as exc:
+                    run_id = uuid.uuid4().hex
+                    path = args.reports_dir / f"{run_id}.json"
+                    report = {
+                        "schema_version": 1, "run_id": run_id, "storage": "s3",
+                        "backup_id": args.backup_id if BACKUP_ID.fullmatch(args.backup_id) else None,
+                        "started_at": started_at, "completed_at": utc_now(), "status": "failed",
+                        "archive_integrity": "not_checked", "data_integrity": "not_checked",
+                        "cleanup": "not_needed", "restore_seconds": None, "verification_seconds": None,
+                        "expected_fingerprint": None, "actual_fingerprint": None,
+                        "failure_stage": "storage_download", "error": str(exc), "cleanup_error": None,
+                    }
+                    write_json(path, report)
+                else:
+                    report, path = verify(adapter, directory, args.reports_dir)
+            print(json.dumps({"report_path": str(path), "storage": "s3", **report}, indent=2))
+            return 0 if report["status"] == "passed" else 1
+        if args.command in {"storage-init", "upload", "catalog", "download"}:
             store = S3Store.from_env()
             if args.command == "storage-init":
                 result = store.initialize_local_bucket()
@@ -65,15 +110,8 @@ def main() -> int:
             elif args.command == "catalog":
                 entries = store.catalog()
                 result = {"count": len(entries), "backups": entries}
-            elif args.command == "download":
-                result = {"backup_dir": str(store.download(args.backup_id, args.downloads_dir))}
             else:
-                with tempfile.TemporaryDirectory(prefix="recoverylab-s3-") as temporary:
-                    directory = store.download(args.backup_id, Path(temporary))
-                    report, path = verify(adapter, directory, args.reports_dir)
-                result = {"report_path": str(path), "storage": "s3", **report}
-                print(json.dumps(result, indent=2))
-                return 0 if report["status"] == "passed" else 1
+                result = {"backup_dir": str(store.download(args.backup_id, args.downloads_dir))}
             print(json.dumps(result, indent=2))
             return 0
         if args.command == "verify":

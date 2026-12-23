@@ -1,0 +1,9 @@
+apiVersion: 1
+providers:
+  - name: RecoveryLab
+    folder: RecoveryLab
+    type: file
+    disableDeletion: true
+    allowUiUpdates: false
+    options:
+      path: /etc/recoverylab/dashboards

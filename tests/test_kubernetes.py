@@ -43,6 +43,15 @@ class KubernetesTests(unittest.TestCase):
             self.assertIn("secretKeyRef", value["valueFrom"])
             self.assertNotIn("value", value)
 
+    def test_persistent_reports_are_opt_in_and_not_mounted_into_postgres(self):
+        pod = make_job(ID, persist_reports=True)["spec"]["template"]["spec"]
+        worker = pod["containers"][0]
+        self.assertEqual(worker["args"][-1], "/reports")
+        self.assertIn({"name": "reports", "mountPath": "/reports"}, worker["volumeMounts"])
+        self.assertIn({"name": "reports", "persistentVolumeClaim": {"claimName": "recoverylab-reports"}},
+                      pod["volumes"])
+        self.assertNotIn("reports", [m["name"] for m in pod["initContainers"][0]["volumeMounts"]])
+
     def test_invalid_identifiers(self):
         for value in ("../backup", "A" * 32, "a" * 31):
             with self.assertRaises(LabError):

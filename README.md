@@ -4,7 +4,7 @@
 
 RecoveryLab is an open-source infrastructure automation project, starting with PostgreSQL and a local Docker Compose lab. A successful backup is not proof of a successful recovery.
 
-> v0.4.0 — local demonstration only. Not production-ready; use only disposable lab data and trusted archives.
+> v0.5.0 — local demonstration only. Not production-ready; use only disposable lab data and trusted archives.
 
 ## What RecoveryLab does
 
@@ -15,6 +15,7 @@ RecoveryLab is an open-source infrastructure automation project, starting with P
 - Supports optional JSON policies with named table/column checks, minimum row counts and individual validation outcomes.
 - Publishes, lists and retrieves backups in S3-compatible object storage, with archive integrity validation before recovery.
 - Generates disposable Kubernetes recovery Jobs with a pod-local PostgreSQL sidecar and in-cluster S3 storage.
+- Retains optional Kubernetes verification reports and exposes Prometheus metrics, Grafana dashboards and lab alert rules.
 - Emits machine-readable JSON reports, fails with a non-zero exit code, and attempts cleanup even when recovery fails.
 
 The default local workflow needs no cloud account, exposed database ports or extra Python packages. S3-compatible storage is optional.
@@ -75,6 +76,10 @@ Follow the [S3 storage and local RustFS lab guide](docs/storage.md) to configure
 
 Follow the [kind deployment and recovery guide](docs/kubernetes.md) to run the verifier as a Kubernetes Job. The in-cluster RustFS service holds the archive, while a native PostgreSQL 17 sidecar provides a fresh recovery database for every Job. The worker requires neither Docker access nor a connection to the source database. Use Kubernetes 1.33+ and disposable trusted lab archives only.
 
+### Optional recovery observability (v0.5)
+
+Follow the [monitoring guide](docs/monitoring.md) to persist Kubernetes Job reports, scrape metrics with Prometheus, view the provisioned Grafana dashboard, and test a failed-recovery alert. The local CLI also supports `metrics` and `serve-metrics` for an existing report directory.
+
 ### Run tests
 
 ```powershell
@@ -84,7 +89,7 @@ python -m unittest discover -s tests -v
 Remove-Item Env:RECOVERYLAB_INTEGRATION
 ```
 
-On a bash shell use `RECOVERYLAB_INTEGRATION=1 python -m unittest discover -s tests -v` instead of setting the PowerShell environment variable. The two integration tests require both lab services to be running; they cover a successful restore, same-size archive corruption, configurable policy checks and minimum-row rejection. An additional optional storage integration test exercises the full S3-compatible upload, catalog, download and actual PostgreSQL restore; see the [storage guide](docs/storage.md) for its environment. The remaining tests exercise the engine, policy parser, object-store adapter and Kubernetes Job generator. CI also includes a kind job for live cluster verification.
+On a bash shell use `RECOVERYLAB_INTEGRATION=1 python -m unittest discover -s tests -v` instead of setting the PowerShell environment variable. The two integration tests require both lab services to be running; they cover a successful restore, same-size archive corruption, configurable policy checks and minimum-row rejection. An additional optional storage integration test exercises the full S3-compatible upload, catalog, download and actual PostgreSQL restore; see the [storage guide](docs/storage.md) for its environment. The remaining tests exercise the engine, policy parser, object-store adapter Kubernetes Job generator, and report metrics exporter. CI also includes a kind job for live cluster verification and monitoring assertions.
 
 ### Stop the lab
 
@@ -103,7 +108,7 @@ See [v0.1 verification evidence](docs/verification-v0.1.md), [v0.2 verification 
 - **Backup manifest:** backup ID, capture timestamps, archive digest, size and expected dataset fingerprint.
 - **Verification report:** run ID, integrity results, failure stage, measured restore time, cleanup status and error detail.
 - **Restore duration:** wall-clock duration of the restore command, including process overhead. It is not a measured production recovery time objective (RTO).
-- **Verification duration:** whole verification workflow including database creation, checks and cleanup.
+- **Verification duration:** measured database verification workflow including creation, restore, data checks and cleanup, excluding S3 download, Pod scheduling and database startup.
 
 See [architecture and design limits](docs/design.md) for the format and future Go migration.
 
@@ -122,7 +127,7 @@ See [architecture and design limits](docs/design.md) for the format and future G
 
 ## Limitations
 
-Validation checks only explicitly selected columns and tables; it does not verify every database object or concurrent production workload. Fingerprints currently buffer the selected CSV in memory, so this is intended for small lab datasets. Before/after checks do not guarantee that a changing database snapshot matches the fingerprint. The SHA-256 digest detects accidental corruption but does not authenticate an archive; only restore backups you trust. Both servers use the same major PostgreSQL version. There is no production credentials management, retention policy, PITR, RPO assessment, cross-version compatibility, production Kubernetes hardening or persistent cluster report storage yet. Cleanup is best-effort if Docker itself fails.
+Validation checks only explicitly selected columns and tables; it does not verify every database object or concurrent production workload. Fingerprints currently buffer the selected CSV in memory, so this is intended for small lab datasets. Before/after checks do not guarantee that a changing database snapshot matches the fingerprint. The SHA-256 digest detects accidental corruption but does not authenticate an archive; only restore backups you trust. Both servers use the same major PostgreSQL version. There is no production credentials management, retention policy, PITR, RPO assessment, cross-version compatibility, production Kubernetes hardening, automated report retention or external alert delivery yet. Cleanup is best-effort if Docker itself fails.
 
 ## License
 

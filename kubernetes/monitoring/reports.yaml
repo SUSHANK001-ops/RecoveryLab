@@ -1,0 +1,101 @@
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: recoverylab-reports
+spec:
+  accessModes: [ReadWriteOnce]
+  resources:
+    requests:
+      storage: 1Gi
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: recoverylab-exporter
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: recoverylab-exporter
+  template:
+    metadata:
+      labels:
+        app: recoverylab-exporter
+    spec:
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 999
+        runAsGroup: 999
+        fsGroup: 999
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: exporter
+          image: recoverylab:0.5.0
+          imagePullPolicy: IfNotPresent
+          args: ["serve-metrics", "--reports-dir", "/reports", "--listen", "0.0.0.0", "--port", "8080"]
+          ports:
+            - name: metrics
+              containerPort: 8080
+          readinessProbe:
+            httpGet:
+              path: /healthz
+              port: metrics
+          livenessProbe:
+            httpGet:
+              path: /healthz
+              port: metrics
+            initialDelaySeconds: 10
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
+          resources:
+            requests:
+              cpu: 50m
+              memory: 64Mi
+            limits:
+              cpu: 300m
+              memory: 256Mi
+          volumeMounts:
+            - name: reports
+              mountPath: /reports
+              readOnly: true
+      volumes:
+        - name: reports
+          persistentVolumeClaim:
+            claimName: recoverylab-reports
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: recoverylab-exporter
+spec:
+  type: ClusterIP
+  selector:
+    app: recoverylab-exporter
+  ports:
+    - name: metrics
+      port: 8080
+      targetPort: metrics
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: recoverylab-exporter
+spec:
+  podSelector:
+    matchLabels:
+      app: recoverylab-exporter
+  policyTypes: [Ingress, Egress]
+  ingress:
+    - from:
+        - podSelector:
+            matchLabels:
+              app: recoverylab-prometheus
+      ports:
+        - protocol: TCP
+          port: 8080
+  egress: []

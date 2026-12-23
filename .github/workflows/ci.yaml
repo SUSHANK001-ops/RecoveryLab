@@ -88,8 +88,8 @@ jobs:
       - name: Build and preload the recovery worker
         run: |
           # Keep the disposable CI image single-platform without an attestation index.
-          docker build --platform linux/amd64 --provenance=false --sbom=false -f Dockerfile.k8s -t recoverylab:0.4.0 .
-          kind load docker-image recoverylab:0.4.0 --name recoverylab
+          docker build --platform linux/amd64 --provenance=false --sbom=false -f Dockerfile.k8s -t recoverylab:0.5.0 .
+          kind load docker-image recoverylab:0.5.0 --name recoverylab
           # Pull registry images directly into the node rather than importing
           # multi-platform image indexes from the host Docker store.
           docker exec recoverylab-control-plane crictl pull docker.io/rustfs/rustfs:1.0.7
@@ -100,6 +100,15 @@ jobs:
           kubectl --context kind-recoverylab -n recoverylab create secret generic recoverylab-lab --from-literal=storage-access=recoverylab --from-literal=storage-secret=recoverylab-local-demo-only --from-literal=postgres-password=recoverylab-pg-local-demo-only
           kubectl --context kind-recoverylab apply -f kubernetes/storage.yaml -f kubernetes/recovery-networkpolicy.yaml
           kubectl --context kind-recoverylab -n recoverylab rollout status deployment/rustfs --timeout=240s
+      - name: Deploy report persistence and monitoring
+        run: |
+          kubectl --context kind-recoverylab -n recoverylab create secret generic recoverylab-grafana --from-literal=admin-password=recoverylab-grafana-local-demo-only
+          kubectl --context kind-recoverylab apply -k kubernetes/monitoring
+          kubectl --context kind-recoverylab apply -k kubernetes/monitoring/grafana
+          kubectl --context kind-recoverylab -n recoverylab rollout status deployment/recoverylab-exporter --timeout=300s
+          kubectl --context kind-recoverylab -n recoverylab rollout status deployment/recoverylab-prometheus --timeout=300s
+          kubectl --context kind-recoverylab -n recoverylab rollout status deployment/recoverylab-grafana --timeout=300s
+          kubectl --context kind-recoverylab -n recoverylab exec deployment/recoverylab-prometheus -- /bin/promtool check config /etc/prometheus/prometheus.yml
       - name: Publish backup and execute recovery Job
         run: |
           kubectl --context kind-recoverylab -n recoverylab port-forward svc/rustfs 19000:9000 >/tmp/recoverylab-portforward.log 2>&1 &
@@ -114,7 +123,7 @@ jobs:
           backup_dir=$(python -m recoverylab backup --policy examples/policy.json | python -c 'import sys,json;print(json.load(sys.stdin)["backup_dir"])')
           id=$(basename "$backup_dir")
           python -m recoverylab upload "$backup_dir"
-          python -m recoverylab kubernetes-job "$id" --name recoverylab-ci | kubectl --context kind-recoverylab create -f -
+          python -m recoverylab kubernetes-job "$id" --name recoverylab-ci --persist-reports | kubectl --context kind-recoverylab create -f -
           kubectl --context kind-recoverylab -n recoverylab wait --for=condition=complete job/recoverylab-ci --timeout=660s
           kubectl --context kind-recoverylab -n recoverylab logs job/recoverylab-ci -c verifier > /tmp/recoverylab-job-report.json
           python - <<'PY'
@@ -126,6 +135,26 @@ jobs:
           assert all(c["status"] == "passed" and c["actual"]["rows"] == 1000 for c in r["validation_results"])
           print(json.dumps(r, indent=2))
           PY
+      - name: Confirm metrics survive Job deletion and signal a failed recovery
+        run: |
+          kubectl --context kind-recoverylab -n recoverylab delete job recoverylab-ci
+          kubectl --context kind-recoverylab -n recoverylab port-forward svc/recoverylab-prometheus 19090:9090 >/tmp/recoverylab-prometheus-forward.log 2>&1 &
+          prom=$!
+          kubectl --context kind-recoverylab -n recoverylab port-forward svc/recoverylab-grafana 13000:3000 >/tmp/recoverylab-grafana-forward.log 2>&1 &
+          grafana=$!
+          trap 'kill "$prom" "$grafana" 2>/dev/null || true' EXIT
+          python lab/check_observability.py passed
+          python -m recoverylab kubernetes-job 00000000000000000000000000000000 --name recoverylab-missing --persist-reports | kubectl --context kind-recoverylab create -f -
+          kubectl --context kind-recoverylab -n recoverylab wait --for=condition=failed job/recoverylab-missing --timeout=660s
+          kubectl --context kind-recoverylab -n recoverylab logs job/recoverylab-missing -c verifier > /tmp/recoverylab-failed-report.json
+          python - <<'PY'
+          import json
+          with open("/tmp/recoverylab-failed-report.json") as f:
+              r = json.load(f)
+          assert r["status"] == "failed" and r["failure_stage"] == "storage_download"
+          assert r["restore_seconds"] is None and r["verification_seconds"] is None
+          PY
+          python lab/check_observability.py failed
       - name: Diagnose failed lab
         if: failure()
         run: |
@@ -134,5 +163,9 @@ jobs:
           kubectl --context kind-recoverylab -n recoverylab logs deployment/rustfs --tail=100 || true
           kubectl --context kind-recoverylab -n recoverylab logs job/recoverylab-ci -c postgres --tail=100 || true
           kubectl --context kind-recoverylab -n recoverylab logs job/recoverylab-ci -c verifier --tail=100 || true
+          kubectl --context kind-recoverylab -n recoverylab logs job/recoverylab-missing -c verifier --tail=100 || true
+          kubectl --context kind-recoverylab -n recoverylab logs deployment/recoverylab-exporter --tail=100 || true
+          kubectl --context kind-recoverylab -n recoverylab logs deployment/recoverylab-prometheus --tail=100 || true
+          kubectl --context kind-recoverylab -n recoverylab logs deployment/recoverylab-grafana --tail=100 || true
       - run: docker compose down --volumes
         if: always()
