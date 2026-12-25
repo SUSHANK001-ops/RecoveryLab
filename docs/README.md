@@ -30,6 +30,7 @@ Start with the [project README](../README.md) and select the guide for your goal
 | 0.5 | [Metrics, alert firing and resolution](verification-v0.5.md) |
 | 0.6 | [Five baselines, four faults, final recovery and recorded timings](verification-v0.6.md) |
 | 1.0 | [Helm, packaging, CI and release](verification-v1.0.md) |
+| 1.1 development | [Preliminary hosted CI 10/100 MiB scale results](verification-v1.1.md) |
 
 The results describe this specific reproducible lab. They are not production SLAs, RTOs, RPOs or claims of production-scale durability.
 

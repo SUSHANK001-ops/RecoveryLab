@@ -101,4 +101,4 @@ Do not add `--volumes` unless you intentionally want to delete the synthetic sca
 
 ## 6. Publish evidence responsibly
 
-The earlier 1,000-row benchmark remains the only previously verified performance evidence. Record your machine, PostgreSQL version, dataset logical/physical/archive size, configuration, selected targets and actual results before announcing v1.1. This branch does not claim that 1 GiB has been tested.
+The earlier 1,000-row benchmark and [preliminary hosted CI 10/100 MiB observations](verification-v1.1.md) are verified evidence; the latter has just one run per size and is not a laptop benchmark. Record your machine, PostgreSQL version, dataset logical/physical/archive size, configuration, selected targets and actual results before announcing v1.1. This branch does not claim that 1 GiB has been tested.

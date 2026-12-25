@@ -101,7 +101,7 @@ python -m recoverylab verify $backup.backup_dir
 
 ## v1.1 development: scale and recovery objectives
 
-The separate scale lab adds reproducible 1, 10, 100 and opt-in 1,024 MiB logical payload experiments, bounded post-backup committed writes, explicit lab RTO/RPO targets and JSON/CSV comparisons. See [scale benchmark guide](docs/scale-benchmark.md). Run the smaller experiment first; large-dataset performance must be measured, not assumed.
+The separate scale lab adds reproducible 1, 10, 100 and opt-in 1,024 MiB logical payload experiments, bounded post-backup committed writes, explicit lab RTO/RPO targets and JSON/CSV comparisons. See [scale benchmark guide](docs/scale-benchmark.md). The hosted CI run verified 10 and 100 MiB with both lab objectives met; see [preliminary scale evidence](docs/verification-v1.1.md). Run the smaller experiment first; 1 GiB and laptop performance are still unmeasured.
 
 ## Verified results
 
