@@ -17,6 +17,7 @@ from .kubernetes import IMAGE, BACKUP_ID, make_job
 from .metrics import make_server, render_metrics
 from .faults import LAB_FAULTS, inject_download_fault
 from .benchmark import run_benchmark
+from .scale import ScalePostgres, run_scale_benchmark, scale_lock
 from .storage import S3Store
 
 
@@ -59,6 +60,16 @@ def main() -> int:
     command.add_argument("--fault-drills", action="store_true", help="Run four failure drills and a final recovery")
     command.add_argument("--job-timeout", type=int, default=660)
     command.add_argument("--output-dir", type=Path, default=Path("benchmarks"))
+    command = commands.add_parser("scale-benchmark", help="Test logical dataset sizes and lab RTO/RPO in dedicated Compose project")
+    command.add_argument("--sizes-mib", nargs="+", type=int, default=[10, 100], choices=[1, 10, 100, 1024])
+    command.add_argument("--runs", type=int, default=3)
+    command.add_argument("--rto-seconds", type=float, required=True)
+    command.add_argument("--rpo-seconds", type=float, required=True)
+    command.add_argument("--writes", type=int, default=3, help="Number of committed events after each backup")
+    command.add_argument("--write-interval", type=float, default=1, help="Seconds between post-backup writes")
+    command.add_argument("--output-dir", type=Path, default=Path("benchmarks"))
+    command.add_argument("--scale-compose-file", type=Path, default=Path("compose.scale.yaml"))
+    command.add_argument("--scale-timeout", type=int, default=900, help="Per-command timeout (seconds)")
     command = commands.add_parser("metrics", help="Render Prometheus metrics from local reports")
     command.add_argument("--reports-dir", type=Path, default=Path("reports"))
     command = commands.add_parser("serve-metrics", help="Serve Prometheus metrics over HTTP")
@@ -80,6 +91,17 @@ def main() -> int:
         if args.command == "kubernetes-benchmark":
             summary, path = run_benchmark(args.backup_id, args.runs, args.fault_drills,
                                           args.output_dir, args.job_timeout)
+            print(json.dumps({"benchmark_path": str(path), **summary}, indent=2))
+            return 0 if summary["status"] == "passed" else 1
+        if args.command == "scale-benchmark":
+            if args.scale_timeout <= 0:
+                parser.error("--scale-timeout must be positive")
+            with scale_lock():
+                summary, path = run_scale_benchmark(
+                    ScalePostgres(args.scale_compose_file, args.scale_timeout),
+                    args.sizes_mib, args.runs, args.rto_seconds, args.rpo_seconds,
+                    args.writes, args.write_interval, args.output_dir,
+                )
             print(json.dumps({"benchmark_path": str(path), **summary}, indent=2))
             return 0 if summary["status"] == "passed" else 1
         if args.command == "metrics":

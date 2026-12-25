@@ -41,6 +41,7 @@ Environment variables: `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`, `AWS_DEFAUL
 | --- | --- |
 | `kubernetes-job BACKUP_ID` | Print a Job manifest (does not submit it). Options: `--name NAME`, `--image IMAGE` (default `recoverylab:1.0.0`), `--persist-reports`, `--lab-fault FAULT` |
 | `kubernetes-benchmark BACKUP_ID` | Sequentially submit Jobs to the guarded local kind context. Options: `--runs N` (1-20, default 5), `--fault-drills`, `--job-timeout SECONDS` (default 660), `--output-dir PATH` (default `benchmarks`) |
+| `scale-benchmark --rto-seconds S --rpo-seconds S` | Dedicated Compose-only scale and objective test. Options: `--sizes-mib 1 10 100 1024` (chosen subset), `--runs 1–10`, `--writes 1–20`, `--write-interval 0–10`, `--scale-timeout S`, `--output-dir DIR`. See [scale guide](scale-benchmark.md). |
 
 Available private fixture fault names: `missing-archive`, `same-size-corruption`, `fingerprint-mismatch`. The benchmark additionally tests a missing S3 object and a clean final control. Keep the original archive unchanged.
 

@@ -13,6 +13,7 @@ Start with the [project README](../README.md) and select the guide for your goal
 | [Object storage](storage.md) | Optional RustFS setup, archive/manifest publication and validated reads |
 | [Kubernetes](kubernetes.md) | Worker image, local context, Jobs, sidecar and logs |
 | [Observability](monitoring.md) | Persistent reports, exporter, alert rules and Grafana |
+| [Scale and recovery objectives](scale-benchmark.md) | Larger synthetic datasets, explicit RTO/RPO, and comparative reports |
 | [Benchmarks and fault drills](benchmarking.md) | Measured restore, verification and Job timing |
 | [Helm](helm.md) | Chart packaging, configuration, clean installation and retention |
 | [Testing and release delivery](testing.md) | Unit/integration tests, CI jobs, tagged releases and checksums |
@@ -34,4 +35,4 @@ The results describe this specific reproducible lab. They are not production SLA
 
 ## Development status
 
-v1.0.0 is the Python-based lab milestone. Keep this implementation as the maintained reference; a future Go port is deferred, not required for operation.
+v1.0.0 is the published Python-based lab milestone; v1.1 development adds the dedicated scale benchmark. Keep this implementation as the maintained reference; a future Go port is deferred, not required for operation.

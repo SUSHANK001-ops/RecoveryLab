@@ -74,6 +74,33 @@ jobs:
         if: always()
       - run: docker compose down --volumes
         if: always()
+  scale-integration:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: docker compose -p recoverylab-scale -f compose.scale.yaml up -d --wait
+      - name: Verify scale data, ledger objectives and corruption detection
+        run: python -m unittest discover -s tests -p test_scale_integration.py -v
+        env:
+          RECOVERYLAB_SCALE_INTEGRATION: "1"
+      - name: Measure 10 and 100 MiB on real PostgreSQL
+        run: python -m recoverylab scale-benchmark --sizes-mib 10 100 --runs 1 --rto-seconds 240 --rpo-seconds 300 --writes 3 --write-interval 1
+      - name: Retain benchmark evidence (not database archives)
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: scale-benchmark-evidence
+          path: |
+            benchmarks/scale-*/summary.json
+            benchmarks/scale-*/comparison.csv
+            benchmarks/scale-*/reports/*.json
+          if-no-files-found: warn
+      - run: docker compose -p recoverylab-scale -f compose.scale.yaml down --volumes
+        if: always()
   kubernetes-integration:
     runs-on: ubuntu-latest
     timeout-minutes: 25

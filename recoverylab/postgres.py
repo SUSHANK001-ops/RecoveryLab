@@ -4,6 +4,7 @@ from __future__ import annotations
 import csv
 import hashlib
 import io
+import tempfile
 import re
 import subprocess
 from dataclasses import dataclass
@@ -102,16 +103,27 @@ class ComposePostgres:
             self._guard_recovery_db(database)
         elif (service, database) != (SOURCE, SOURCE_DB):
             raise LabError("Refusing to inspect a non-lab database.")
-        raw = self._run(
-            service,
-            ["psql", "-X", "-q", "-U", "postgres", "-d", database,
-             "-v", "ON_ERROR_STOP=1", "-c", query],
-        )
-        try:
-            rows = sum(1 for _ in csv.reader(io.StringIO(raw.decode("utf-8"), newline=""), strict=True))
-        except (UnicodeError, csv.Error) as exc:
-            raise LabError("Invalid fingerprint output.") from exc
-        return Fingerprint(rows, hashlib.sha256(raw).hexdigest())
+        # Spool COPY to disk; never hold a large dataset in RAM. Hash the
+        # exact bytes, then parse CSV (including multiline values) incrementally.
+        with tempfile.TemporaryFile(mode="w+b") as raw:
+            self._run(
+                service,
+                ["psql", "-X", "-q", "-U", "postgres", "-d", database,
+                 "-v", "ON_ERROR_STOP=1", "-c", query],
+                stdout=raw,
+            )
+            raw.seek(0)
+            digest = hashlib.sha256()
+            while chunk := raw.read(1024 * 1024):
+                digest.update(chunk)
+            raw.seek(0)
+            try:
+                with io.TextIOWrapper(raw, encoding="utf-8", newline="") as decoded:
+                    rows = sum(1 for _ in csv.reader(decoded, strict=True))
+            except (UnicodeError, csv.Error) as exc:
+                raise LabError("Invalid fingerprint output.") from exc
+        return Fingerprint(rows, digest.hexdigest())
+
 
 
 class LocalRecoveryPostgres(ComposePostgres):
