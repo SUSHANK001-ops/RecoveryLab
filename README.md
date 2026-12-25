@@ -94,9 +94,14 @@ python -m recoverylab verify $backup.backup_dir
 | Run a recovery in Kubernetes | [Kubernetes Jobs](docs/kubernetes.md) |
 | Monitor success, failure and freshness | [Prometheus & Grafana](docs/monitoring.md) |
 | Repeat recoveries and prove failures are detected | [Reliability experiments](docs/benchmarking.md) |
+| Compare realistic synthetic sizes and evaluate RTO/RPO | [Scale experiments](docs/scale-benchmark.md) |
 | Install/validate a packaged stack | [Helm](docs/helm.md) |
 | Understand every command and exit code | [CLI reference](docs/cli-reference.md) |
 | Diagnose problems without deleting your data | [Troubleshooting](docs/troubleshooting.md) |
+
+## v1.1 development: scale and recovery objectives
+
+The separate scale lab adds reproducible 1, 10, 100 and opt-in 1,024 MiB logical payload experiments, bounded post-backup committed writes, explicit lab RTO/RPO targets and JSON/CSV comparisons. See [scale benchmark guide](docs/scale-benchmark.md). The hosted CI run verified 10 and 100 MiB with both lab objectives met; see [preliminary scale evidence](docs/verification-v1.1.md). Run the smaller experiment first; 1 GiB and laptop performance are still unmeasured.
 
 ## Verified results
 

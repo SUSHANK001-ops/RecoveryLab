@@ -1,0 +1,32 @@
+# Dedicated, disposable scale experiment: no host ports or production networks.
+name: recoverylab-scale
+services:
+  source:
+    image: postgres:17
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: recoverylab-scale-demo-only
+      POSTGRES_DB: lab
+    network_mode: none
+    volumes:
+      - scale_source_data:/var/lib/postgresql/data
+      - ./lab/scale-init.sql:/docker-entrypoint-initdb.d/01-scale.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U postgres -d lab && psql -U postgres -d lab -Atqc 'SELECT id FROM public.recoverylab_scale_marker' >/dev/null"]
+      interval: 3s
+      timeout: 5s
+      retries: 30
+  recovery:
+    image: postgres:17
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: recoverylab-scale-demo-only
+      POSTGRES_DB: postgres
+    network_mode: none
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U postgres -d postgres"]
+      interval: 3s
+      timeout: 5s
+      retries: 30
+volumes:
+  scale_source_data:

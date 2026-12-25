@@ -1,5 +1,13 @@
 # Changelog
 
+## Unreleased — v1.1 scale experiments
+
+- Dedicated disposable PostgreSQL scale lab: 1, 10, 100 and opt-in 1,024 MiB logical payloads.
+- Explicit RTO/RPO targets, acknowledged post-backup writes, measured checkpoint age and missing test events.
+- Disk-spooled streaming CSV SHA-256 fingerprints, per-run JSON/CSV comparisons and retained failure evidence.
+- Opt-in recurring local verification script and real PostgreSQL CI scale integration.
+- No new performance claims before actual runs; existing v1.0 release and Go deferral unchanged.
+
 ## 1.0.0 — Python lab milestone
 
 RecoveryLab's first complete, reproducible Python **lab** milestone. It is not a production backup service or production recovery-time guarantee.
